@@ -26,7 +26,7 @@ mv apache-tomcat-9.0.83 tomcat
 rm -r tomcat/webapps/*
 mv tomcat /opt 
 
-# download and install JDK 25 (Eclipse Temurin LTS), the only JDK used to build and run CARMA Cloud
+# download and install JDK 25 (Eclipse Temurin LTS) to /opt/jdk, used by build.sh and Tomcat
 JDK_VERSION="25.0.5.1+2"
 JDK_SHA256="760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0"
 cd /tmp
