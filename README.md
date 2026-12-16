@@ -20,6 +20,18 @@ CARMAcloud can be deployed on a Linux server. Ensure you have a properly configu
 
 > If you encounter build errors related to downloading dependencies and your organization uses private Certificate Authorities (CA), TLS inspection, or a corporate VPN that intercepts HTTPS traffic, then consider [installing organizations perimeter certificates](perimeter-certs/README.md).
 
+#### J2735 conversion library (libasnapplication.so)
+
+The first stage of the Dockerfile builds `libasnapplication.so`, which [j2735-ffm-java](https://github.com/usdot-jpo-ode/j2735-ffm-java) uses to convert TCRs and TCMs between UPER and XML. The public version of this library has no TCR or TCM, so CARMA Cloud builds its own:
+
+1. It downloads the `stol-j2735-2024-carma-1` package (STOL's J2735 2024 schema with TCR and TCM) from the release (`main`) channel of the STOL apt repository, checks its SHA-256, and installs it.
+2. [scripts/build_j2735_ffm_lib.sh](scripts/build_j2735_ffm_lib.sh) downloads `convert.c` from a pinned j2735-ffm-java commit, checks its SHA-256, and compiles it with [j2735-ffm/pdu_collection.c](j2735-ffm/pdu_collection.c) against the package.
+3. The script then runs [j2735-ffm/test/convert_test.c](j2735-ffm/test/convert_test.c) with the sample TCR and TCM. If a test fails, the Docker build fails.
+
+The image gets `/opt/ffm/libasnapplication.so` and the stol-j2735 library it needs, next to it in `/opt/ffm`.
+
+If the build stops because the package's SHA-256 doesn't match, STOL has published a new build of the package (the version number stays 0.0.1). Review the new package, then update `STOL_J2735_SHA256` in the Dockerfile. The tests run again on the next build.
+
 #### Configure Deployment
 CARMA Cloud deployment uses [Apache tomcat](https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://github.com/apache/tomcat&ved=2ahUKEwiGn56ymbqNAxWaRjABHfdrDnEQFnoECB8QAQ&usg=AOvVaw2Z31SWX59FQXe9w1LWPGRv) for its web server. The configuration files for the server are built into the image and allow for accessing the web-ui through the configured url `carma-cloud:8080`.
 
