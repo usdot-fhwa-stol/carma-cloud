@@ -20,6 +20,16 @@ CARMAcloud can be deployed on a Linux server. Ensure you have a properly configu
 
 > If you encounter build errors related to downloading dependencies and your organization uses private Certificate Authorities (CA), TLS inspection, or a corporate VPN that intercepts HTTPS traffic, then consider [installing organizations perimeter certificates](perimeter-certs/README.md).
 
+#### J2735 conversion library (libasnapplication.so)
+
+[j2735-ffm-java](https://github.com/usdot-jpo-ode/j2735-ffm-java) converts TCRs and TCMs between UPER and XML with the native library `libasnapplication.so`. Its main build has no TCR or TCM, so j2735-ffm-java also builds and tests a CARMA version with STOL's J2735 2024 library (see [carma/README.md](https://github.com/usdot-jpo-ode/j2735-ffm-java/blob/main/carma/README.md) in that repo), and attaches it to each release as `j2735-ffm-carma-linux-amd64.tar.gz`.
+
+The first stage of the Dockerfile downloads that file from the release set by `J2735_FFM_RELEASE`, checks it against `J2735_FFM_SHA256`, and puts `libasnapplication.so` and the stol-j2735 library it needs in `/opt/ffm`. The build fails if the SHA-256 doesn't match.
+
+To move to a new j2735-ffm-java release, set both values in the Dockerfile from the release's `.sha256` file, or pass them as build arguments:
+
+`docker build --build-arg J2735_FFM_RELEASE=<tag> --build-arg J2735_FFM_SHA256=<sha256> -t usdotfhwastol/carma-cloud:<tag> .`
+
 #### Configure Deployment
 CARMA Cloud deployment uses [Apache tomcat](https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://github.com/apache/tomcat&ved=2ahUKEwiGn56ymbqNAxWaRjABHfdrDnEQFnoECB8QAQ&usg=AOvVaw2Z31SWX59FQXe9w1LWPGRv) for its web server. The configuration files for the server are built into the image and allow for accessing the web-ui through the configured url `carma-cloud:8080`.
 
