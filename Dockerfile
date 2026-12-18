@@ -1,30 +1,18 @@
-# ---- Stage 1: build libasnapplication.so, used by j2735-ffm-java to convert TCRs and TCMs ----
+# ---- Stage 1: get libasnapplication.so, used by j2735-ffm-java to convert TCRs and TCMs ----
+# j2735-ffm-java builds and tests a CARMA version of this library (with TCR and TCM) and attaches it to its
+# GitHub releases (see carma/README.md in that repo). Docker downloads it and checks its SHA-256.
+# To move to a new release, set both values from the release's .sha256 file.
 FROM ubuntu:22.04 AS j2735-ffm
+ARG J2735_FFM_RELEASE="TODO-j2735-ffm-java-release-tag"
+ARG J2735_FFM_SHA256="TODO0000000000000000000000000000000000000000000000000000000000000"
+ARG J2735_FFM_URL="https://github.com/usdot-jpo-ode/j2735-ffm-java/releases/download/${J2735_FFM_RELEASE}/j2735-ffm-carma-linux-amd64.tar.gz"
+ADD --checksum=sha256:${J2735_FFM_SHA256} ${J2735_FFM_URL} /tmp/j2735-ffm.tar.gz
 
-# Optional perimeter certs, so downloads work behind a TLS-inspecting proxy (same as the main stage)
-COPY perimeter-certs/ /tmp/perimeter-certs/
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev && \
-    if ls /tmp/perimeter-certs/*.crt >/dev/null 2>&1; then \
-      mkdir -p /usr/local/share/ca-certificates/extra && \
-      cp /tmp/perimeter-certs/*.crt /usr/local/share/ca-certificates/extra/ && \
-      update-ca-certificates; \
-    fi
-
-# STOL's J2735 2024 library with TCR and TCM, from the release (main) channel of the STOL apt repository.
-# Every build of this package is version 0.0.1, so the SHA-256 is what pins it. If STOL publishes a new
-# build, the check fails here: review the new package, then update the SHA-256.
-ARG STOL_J2735_URL="https://s3.amazonaws.com/stol-apt-repository/pool/main/s/st/stol-j2735-2024-carma-1_0.0.1_jammy_amd64.deb"
-ARG STOL_J2735_SHA256="f8d27b1b12a4db994ac09e4a9f7c8a366b133e7ab9d1e048bab251a7202370ea"
-RUN curl -fsSL --retry 5 -o /tmp/stol-j2735.deb "${STOL_J2735_URL}" && \
-    echo "${STOL_J2735_SHA256}  /tmp/stol-j2735.deb" | sha256sum -c - && \
-    apt-get install -y --no-install-recommends /tmp/stol-j2735.deb && \
-    rm /tmp/stol-j2735.deb
-
-# Build the library and run its tests (the build fails if a test fails)
-COPY j2735-ffm /home/carma-cloud/j2735-ffm
-COPY scripts/build_j2735_ffm_lib.sh /home/carma-cloud/scripts/build_j2735_ffm_lib.sh
-RUN /home/carma-cloud/scripts/build_j2735_ffm_lib.sh /opt/ffm
+# libasnapplication.so and the stol-j2735 library it needs, side by side. Fail if a library can't be found.
+RUN mkdir -p /opt/ffm && \
+    tar -xzf /tmp/j2735-ffm.tar.gz -C /opt/ffm --wildcards '*.so*' && \
+    ldd /opt/ffm/libasnapplication.so && \
+    ! ldd /opt/ffm/libasnapplication.so | grep -q "not found"
 
 # ---- Stage 2: CARMA Cloud ----
 FROM ubuntu:22.04
