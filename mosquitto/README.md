@@ -69,7 +69,7 @@ int main() {
     mqtt::async_client client(SERVER_ADDRESS, CLIENT_ID);
     // 1. Configure TLS/SSL options
     mqtt::ssl_options sslOpts;
-    sslOpts.set_trust_store("/path/to/your/ca.crt"); // Path to ca.crt generated in Step 1
+    sslOpts.set_trust_store("/path/to/your/ca.crt"); // Path to ca.crt to trust self signed cert
     sslOpts.set_enable_server_cert_auth(true);
     // 2. Configure Connection & Authentication options
     mqtt::connect_options connOpts;
