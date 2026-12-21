@@ -25,14 +25,14 @@ services:
   volumes:
     - ./mosquitto/config:/mosquitto/config
     - ./mosquitto/certs:/mosquitto/certs
-    - ./log:/mosquitto/log
+    - ./mosquitto/log:/mosquitto/log
     - mqtt-datavolume:/mosquitto/data
 
 volumes:
   mqtt-datavolume:
 secrets:
   mqtt_passwd:
-    file: ${MQTT_PASSWORD_FILE:-./mosquitto/config/passwd}
+    file: ${MQTT_PASSWORD_FILE:-./mosquitto/config/mqtt_passwd}
 
 
 

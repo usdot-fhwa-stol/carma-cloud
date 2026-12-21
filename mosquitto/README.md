@@ -10,7 +10,7 @@ Running the commands below will prompt you to create a password and generate a `
 
 ```bash
 docker run --rm -it -v "$PWD/mosquitto/config/:/mosquitto/config" eclipse-mosquitto \
-  mosquitto_passwd -c /mosquitto/config/passwd your_username
+  mosquitto_passwd -c /mosquitto/config/mqtt_passwd your_username
 ```
 
 ## Creating self-signed certificates
@@ -45,6 +45,19 @@ rm server.csr ca.srl
 ```
 
 The commands above will generate self signed certificates. They require `openssl`. For instructions for installing [openssl](https://openssl-library.org/) please refer to the [GitHub repo](https://github.com/openssl/openssl).
+
+## Permissions
+
+When running the broker for the first time you may encounter permissions issues both with the `passwd` and the `/mosquitto/log` directory. For the `passwd file simply run the following command to make mosquitto container's user id (UID 1883) the owner of the password file. The same can be done for the log directory.
+
+```bash
+sudo chown 1883:1883 mosquitto/config/mqtt_passwd
+sudo chown 1883:1883 mosquitto/log
+```
+
+> [!WARNING]
+> Modifying the `passwd` file permissions will result in the following warning and may break in newer versions of the broker. "Warning: File /run/secrets/mqtt_passwd has world readable permissions. Future versions will refuse to load this file. To fix this, use chmod 0700 /run/secrets/mqtt_passwd."
+
 
 ## Connecting as a Client
 
