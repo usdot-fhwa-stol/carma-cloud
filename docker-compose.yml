@@ -13,7 +13,7 @@ services:
       - ./carmacloudvol/log4j2.properties:/opt/tomcat/webapps/carmacloud/WEB-INF/classes/log4j2.properties
       - ./web/mapbox/sourcelayers.json:/opt/tomcat/webapps/carmacloud/ROOT/mapbox/sourcelayers.json
       - ./web/mapbox/validatexodr_sourcelayers.json:/opt/tomcat/webapps/carmacloud/ROOT/mapbox/validatexodr_sourcelayers.json
-      - ./web/mapbox/satellite-streets-v11.json:/opt/tomcat/webapps/carmacloud/ROOT/mapbox/satellite-streets-v11
+      - ./web/mapbox/satellite-streets-v11.json:/opt/tomcat/webapps/carmacloud/ROOT/mapbox/satellite-streets-v11.json
  network_v2x_broker:
   image: eclipse-mosquitto:2.1.4-alpine
   profiles: ["mqtt-network-v2x"]
