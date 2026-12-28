@@ -326,32 +326,22 @@ public class TrafCtrl extends ArrayList<TrafCtrlPt> implements Comparable<TrafCt
 		throws Exception
 	{
 		generateId(ySrc); // need id to build file path
-		StringBuilder sBuf = new StringBuilder(sPath);
-		if (sPath.endsWith("/"))
-			sBuf.setLength(sBuf.length() - 1); // remove trailing path separator
+		String sId = getId(m_yId);
+		// check both files before writing either, so a symbolic link cannot
+		// lead a write outside the control directory
+		Path oBinPath = getIdFile(sPath, sId, ".bin");
+		Path oJsonPath = getIdFile(sPath, sId, ".bin.json"); // name read by cc.util.FilterControls
+		if (oBinPath == null || oJsonPath == null)
+			throw new IOException("Control file is outside " + sPath + ": " + sId);
 
-		int nOffset = 0;
-		int nCount = 3;
-		while (nCount-- > 0)
-		{
-			sBuf.append("/");
-			Text.toHexString(m_yId, nOffset, nOffset + 4, sBuf);
-			nOffset += 4;
-		}
-
-		sBuf.append("/"); // finish path with filename
-		Text.toHexString(m_yId, nOffset, nOffset + 4, sBuf);
-
-		writeBin(sBuf, dExplodeStep, nZoom);
-		writeJson(sBuf);
+		writeBin(oBinPath, dExplodeStep, nZoom);
+		writeJson(oJsonPath);
 	}
 
 
-	protected void writeBin(StringBuilder sBuf, double dExplodeStep, int nZoom)
+	protected void writeBin(Path oPath, double dExplodeStep, int nZoom)
 		throws Exception
 	{
-		sBuf.append(".bin");
-		Path oPath = Paths.get(sBuf.toString());
 		Files.createDirectories(oPath.getParent(), FileUtil.DIRPERS);
 		try (DataOutputStream oOut = new DataOutputStream(FileUtil.newOutputStream(oPath)))
 		{
@@ -422,14 +412,12 @@ public class TrafCtrl extends ArrayList<TrafCtrlPt> implements Comparable<TrafCt
 	}
 
 
-	protected void writeJson(StringBuilder sBuf)
+	protected void writeJson(Path oPath)
 		throws Exception
 	{
-		sBuf.append(".json");
-		Path oPath = Paths.get(sBuf.toString());
 		Files.createDirectories(oPath.getParent(), FileUtil.DIRPERS);
-		
-		sBuf.setLength(0); // reset JSON output buffer
+
+		StringBuilder sBuf = new StringBuilder(); // JSON output buffer
 		sBuf.append("{\n"); // open ctrl object
 		sBuf.append("\t\"version\":\"").append(m_sVersion).append("\",\n");
 

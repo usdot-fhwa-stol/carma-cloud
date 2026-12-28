@@ -1,6 +1,7 @@
 package cc.ws;
 
 import cc.ctrl.CtrlLineArcs;
+import cc.ctrl.TrafCtrl;
 import cc.ctrl.proc.ProcCtrl;
 import cc.geosrv.Mercator;
 import cc.geosrv.xodr.XodrUtil;
@@ -9,6 +10,7 @@ import cc.util.Arrays;
 import java.io.DataOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.stream.Stream;
 import javax.servlet.http.HttpServletResponse;
 
@@ -47,6 +49,7 @@ public final class CtrlTilesTest
 			String sToken = SessMgr.getSession(Check.request("/api/auth/login"), true).m_sToken;
 
 			idEndpoints(oTmp, sToken);
+			controlWrites(oTmp, sToken);
 			split(oTmp, sToken);
 		}
 		finally
@@ -97,6 +100,63 @@ public final class CtrlTilesTest
 	}
 
 
+	/**
+	 * TrafCtrl.write writes a .bin and a .json file. Neither may be written
+	 * when either would end up outside the control folder.
+	 */
+	private static void controlWrites(Path oTmp, String sToken)
+		throws Exception
+	{
+		ArrayList<Integer> nVtypes = new ArrayList();
+		nVtypes.add(0);
+		TrafCtrl oCtrl = new TrafCtrl("maxspeed", 25, nVtypes, 0, 0, lane().m_dLineArcs, "before", false, ProcCtrl.CC);
+		oCtrl.write(ProcCtrl.g_sTrafCtrlDir, ProcCtrl.g_dExplodeStep, ProcCtrl.g_nDefaultZoom, ProcCtrl.CC);
+		String sId = TrafCtrl.getId(oCtrl.m_yId);
+		Path oBin = oTmp.resolve("traf_ctrls" + sId + ".bin");
+		Path oJson = oTmp.resolve("traf_ctrls" + sId + ".bin.json"); // existing name, read by FilterControls
+		Check.that("write: creates the .bin and .bin.json files inside the control folder", Files.isRegularFile(oBin) && Files.isRegularFile(oJson));
+
+		Path oVictim = Check.write(oTmp.resolve("outside/victim.json"), "untouched");
+		Files.delete(oJson);
+		if (!Check.symlink(oJson, oVictim))
+		{
+			Check.skip("write: linked output files", "this system cannot create symbolic links");
+			return;
+		}
+		byte[] yBin = Files.readAllBytes(oBin);
+		boolean bRefused;
+		try
+		{
+			oCtrl.write(ProcCtrl.g_sTrafCtrlDir, ProcCtrl.g_dExplodeStep, ProcCtrl.g_nDefaultZoom, ProcCtrl.CC);
+			bRefused = false;
+		}
+		catch (java.io.IOException oEx)
+		{
+			bRefused = true;
+		}
+		Check.that("write: refused when the .bin.json file is a link outside", bRefused);
+		Check.that("write: the file outside is not changed", "untouched".equals(new String(Files.readAllBytes(oVictim), "UTF-8")));
+		Check.that("write: the .bin file is not written either", java.util.Arrays.equals(yBin, Files.readAllBytes(oBin)));
+
+		// saveEdit with only a new label rewrites the same control files
+		Check.Response oRes = new Check.Response();
+		String sErr = Check.captureErr(() -> new CtrlTiles().doPost(Check.request("/api/ctrl/saveEdit", "token", sToken, "id", sId,
+			"type", "12", "vtypes[]", "0", "value1", "25", "label", "after"), oRes.proxy()));
+		Check.that("saveEdit: label-only edit with the .bin.json file linked outside returns 400", oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && sErr.contains("Control file is outside"));
+		Check.that("saveEdit: the file outside is not changed", "untouched".equals(new String(Files.readAllBytes(oVictim), "UTF-8")));
+		Check.that("saveEdit: the .bin file is not changed", java.util.Arrays.equals(yBin, Files.readAllBytes(oBin)));
+
+		// with the link removed, the same label-only edit succeeds
+		Files.delete(oJson);
+		Files.write(oJson, new byte[0]);
+		Check.Response oOk = new Check.Response();
+		Check.captureErr(() -> new CtrlTiles().doPost(Check.request("/api/ctrl/saveEdit", "token", sToken, "id", sId,
+			"type", "12", "vtypes[]", "0", "value1", "25", "label", "after"), oOk.proxy()));
+		Check.that("saveEdit: label-only edit without links returns 200 and writes the label", oOk.m_nStatus == HttpServletResponse.SC_OK
+			&& new String(Files.readAllBytes(oJson), "UTF-8").contains("after"));
+	}
+
+
 	private static void split(Path oTmp, String sToken)
 		throws Exception
 	{
@@ -137,10 +197,9 @@ public final class CtrlTilesTest
 
 
 	/**
-	 * Writes a line arc file with one straight 100 m driving lane.
+	 * Creates one straight 100 m driving lane.
 	 */
-	private static void writeLane(Path oFile)
-		throws Exception
+	private static CtrlLineArcs lane()
 	{
 		double dX = Mercator.lonToMeters(-77.15);
 		double dY = Mercator.latToMeters(38.95);
@@ -151,11 +210,20 @@ public final class CtrlTilesTest
 			dCenter = Arrays.addAndUpdate(dCenter, dX + nStep * 10.0, dY);
 			dCenter = Arrays.add(dCenter, 3.6);
 		}
-		CtrlLineArcs oLane = new CtrlLineArcs(1, 0, -1, -1, XodrUtil.getLaneType("driving"), dCenter, 0.1);
+		return new CtrlLineArcs(1, 0, -1, -1, XodrUtil.getLaneType("driving"), dCenter, 0.1);
+	}
+
+
+	/**
+	 * Writes a line arc file with one straight 100 m driving lane.
+	 */
+	private static void writeLane(Path oFile)
+		throws Exception
+	{
 		Files.createDirectories(oFile.getParent());
 		try (DataOutputStream oOut = new DataOutputStream(Files.newOutputStream(oFile)))
 		{
-			oLane.write(oOut);
+			lane().write(oOut);
 		}
 	}
 
