@@ -153,10 +153,13 @@ public class UserMgr extends HttpServlet
 			System.out.print(sBuf.toString());
 			System.out.print(",");
 			System.out.println("abcdefghijklmnopqrstWvwxyz");
+			if (System.out.checkError()) // the user line could not be written
+				throw new java.io.IOException("Failed to write the user entry");
 		}
 		catch (Exception oEx)
 		{
 			oEx.printStackTrace();
+			System.exit(1); // a nonzero exit stops create_admin.sh from starting Tomcat
 		}
 	}
 }

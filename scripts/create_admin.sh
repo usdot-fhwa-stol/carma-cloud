@@ -69,12 +69,42 @@ if [[ "$(printf '%s' "${ADMIN_PASSWORD}" | sha256sum | cut -d' ' -f1)" == "${OLD
     exit 1
 fi
 
-# Only the owner can read the generated password hashes
-umask 077
-# The password goes in on stdin so it never appears in the process list
-printf '%s\n' "${ADMIN_PASSWORD}" | "${JAVA_HOME}/bin/java" \
+# Build the new user.csv in a temporary file in the same folder, then move it
+# into place in one step. If anything fails, the old file is left as it was.
+USER_DIR="$(dirname "${CC_USER_FILE}")"
+TMP_FILE="$(mktemp "${USER_DIR}/.user.csv.XXXXXX")"
+trap 'rm -f "${TMP_FILE}"' EXIT
+# Only the owner can read the password hashes. mktemp already creates the file
+# this way; set it explicitly so it never depends on the umask.
+chmod 600 "${TMP_FILE}"
+
+# Keep the other accounts already in user.csv, for example users added with
+# UserMgr. Drop the old entry for the admin user, which is replaced below, and
+# the old default account cc_admin.
+LEGACY_DEFAULT_USER="cc_admin"
+if [[ -f "${CC_USER_FILE}" ]]; then
+    awk -F',' -v admin="${ADMIN_USER}" -v legacy="${LEGACY_DEFAULT_USER}" \
+        'NF >= 3 && $1 != admin && $1 != legacy' "${CC_USER_FILE}" > "${TMP_FILE}"
+    if grep -q "^${LEGACY_DEFAULT_USER}," "${CC_USER_FILE}"; then
+        echo "Removed the old default account '${LEGACY_DEFAULT_USER}' from ${CC_USER_FILE}"
+    fi
+fi
+KEPT_USERS="$(wc -l < "${TMP_FILE}")"
+
+# The password goes in on stdin so it never appears in the process list.
+# UserMgr exits with an error if it cannot create the entry.
+ADMIN_ENTRY="$(printf '%s\n' "${ADMIN_PASSWORD}" | "${JAVA_HOME}/bin/java" \
     -cp "${TOMCAT_HOME}/webapps/carmacloud/ROOT/WEB-INF/classes/:${TOMCAT_HOME}/lib/servlet-api.jar" \
-    cc.ws.UserMgr "${ADMIN_USER}" > "${CC_USER_FILE}"
+    cc.ws.UserMgr "${ADMIN_USER}")"
 unset ADMIN_PASSWORD
 
-echo "CARMA Cloud admin user '${ADMIN_USER}' written to ${CC_USER_FILE}"
+# Expected: username,salt,hash,group with a 32-byte salt and a SHA-256 hash in hex
+if [[ ! "${ADMIN_ENTRY}" =~ ^${ADMIN_USER},[0-9A-Fa-f]{64},[0-9A-Fa-f]{64},[^,]+$ ]]; then
+    echo "ERROR: UserMgr did not produce a valid user entry. ${CC_USER_FILE} was not changed." >&2
+    exit 1
+fi
+printf '%s\n' "${ADMIN_ENTRY}" >> "${TMP_FILE}"
+mv -f "${TMP_FILE}" "${CC_USER_FILE}"
+trap - EXIT
+
+echo "CARMA Cloud admin user '${ADMIN_USER}' written to ${CC_USER_FILE} (${KEPT_USERS} other account(s) kept)"

@@ -21,7 +21,7 @@ CARMAcloud can be deployed on a Linux server. Ensure you have a properly configu
 > If you encounter build errors related to downloading dependencies and your organization uses private Certificate Authorities (CA), TLS inspection, or a corporate VPN that intercepts HTTPS traffic, then consider [installing organizations perimeter certificates](perimeter-certs/README.md).
 
 #### Set the admin password
-The image has no built-in login. The admin user is created each time the container starts, using a password you provide in a file. If no password file is given, or the password does not meet the rules below, the container stops with an error.
+The image has no built-in login. The admin user is created each time the container starts, using a password you provide in a file. If no password file is given, or the password does not meet the rules below, the container stops with an error. On each start the admin entry in `user.csv` is replaced and other accounts are kept, except the old default account `cc_admin`, which is removed. `user.csv` is readable by its owner only.
 
 | Variable | Required | Description |
 |----------|----------|-------------|
