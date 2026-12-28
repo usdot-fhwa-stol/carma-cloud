@@ -181,6 +181,20 @@ public final class CtrlTilesTest
 		Check.that("split: valid files return 200 and create controls (" + (lCtrlsAfter - lCtrlsBefore) + " files)",
 			oRes.m_nStatus == HttpServletResponse.SC_OK && lCtrlsAfter > lCtrlsBefore);
 
+		// the configured line arc folder can itself be a link
+		Path oLinkedDir = oTmp.resolve("linked-linearcs");
+		if (Check.symlink(oLinkedDir, oTmp.resolve("linearcs")))
+		{
+			CtrlTiles.g_sLineArcDir = oLinkedDir.toString() + "/";
+			oRes = postSplit(sToken, CtrlTiles.g_sLineArcDir + "direction/road.bin");
+			Check.that("split: valid files under a linked line arc folder return 200", oRes.m_nStatus == HttpServletResponse.SC_OK);
+			oRes = postSplit(sToken, CtrlTiles.g_sLineArcDir + "direction/../../outside/secret.bin");
+			Check.that("split: traversal under a linked line arc folder returns 400", oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST);
+			CtrlTiles.g_sLineArcDir = sDir;
+		}
+		else
+			Check.skip("split: linked line arc folder", "this system cannot create symbolic links");
+
 		if (!Check.symlink(oTmp.resolve("linearcs/direction/link.bin"), oSecret))
 		{
 			Check.skip("split: linked files", "this system cannot create symbolic links");

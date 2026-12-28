@@ -695,16 +695,19 @@ public class CtrlTiles extends HttpServlet
 	{
 		try
 		{
-			// clafile is a full path; it must stay inside the line arc directory
-			Path oPath = FileUtil.resolveUnder(g_sLineArcDir, oReq.getParameter("clafile"));
-			if (oPath == null)
+			// clafile is a full path; it and the pavement file derived from it
+			// must stay inside the line arc directory. Both are derived from the
+			// request value and checked separately against the configured
+			// directory, which can itself be a symbolic link.
+			String sLineArcFile = oReq.getParameter("clafile");
+			if (sLineArcFile == null)
 			{
 				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
 				return;
 			}
-			String sLineArcFile = oPath.toString();
+			Path oPath = FileUtil.resolveUnder(g_sLineArcDir, sLineArcFile);
 			Path oPvmtPath = FileUtil.resolveUnder(g_sLineArcDir, sLineArcFile.replace("/direction", "/pavement") + ".pvmt");
-			if (oPvmtPath == null)
+			if (oPath == null || oPvmtPath == null)
 			{
 				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
 				return;
