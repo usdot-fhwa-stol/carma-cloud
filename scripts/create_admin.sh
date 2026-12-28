@@ -61,8 +61,10 @@ if [[ "${ADMIN_PASSWORD,,}" == "${ADMIN_USER,,}" ]]; then
     exit 1
 fi
 
-# Refuse the old public default password
-if [[ "${ADMIN_PASSWORD}" == "admin_testpw" ]]; then
+# Refuse the old public default password, compared by its SHA-256 hash so the
+# password itself does not appear in the source
+OLD_DEFAULT_PASSWORD_SHA256="cc038bbebd537f6adb617e4b91ba7dbc0caf668c02fecce3807771b38889e7da"
+if [[ "$(printf '%s' "${ADMIN_PASSWORD}" | sha256sum | cut -d' ' -f1)" == "${OLD_DEFAULT_PASSWORD_SHA256}" ]]; then
     echo "ERROR: The old default admin password is not allowed. Choose a new password." >&2
     exit 1
 fi

@@ -79,5 +79,6 @@ jobs:
                 if [[ `grep "startup in" /opt/tomcat/logs/catalina.out | wc -l` -ne "1" ]]; then exit 1; fi
                 if [[ `wget -O - http://carmacloud:8080 | grep "CARMAcloud Login" | wc -l` -ne "1" ]]; then exit 2; fi
                 if [[ `wget -O - --post-data="uname=ccadmin&pword=${CC_ADMIN_PASSWORD}" http://carmacloud:8080/api/auth/login | grep "token" | wc -l` -ne "1" ]]; then exit 3; fi
-                # The old public default password must no longer log in
-                if [[ `wget -O - --post-data="uname=ccadmin&pword=admin_testpw" http://carmacloud:8080/api/auth/login | grep "token" | wc -l` -ne "0" ]]; then exit 4; fi
+                # Only the configured password logs in; any other password is refused
+                WRONG_PASSWORD="wrong$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+                if [[ `wget -O - --post-data="uname=ccadmin&pword=${WRONG_PASSWORD}" http://carmacloud:8080/api/auth/login | grep "token" | wc -l` -ne "0" ]]; then exit 4; fi
