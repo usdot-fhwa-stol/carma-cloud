@@ -662,7 +662,8 @@ public class TrafCtrl extends ArrayList<TrafCtrlPt> implements Comparable<TrafCt
 	
 	/**
 	 * Format of the text ids created by {@link #getId(byte[])}: four groups of
-	 * eight lowercase hexadecimal characters, each starting with "/".
+	 * eight lowercase hexadecimal characters, each starting with "/", for
+	 * example "/fe2d51d4/1ee221e4/11622958/2c49f584".
 	 */
 	private static final Pattern ID_PATTERN = Pattern.compile("(/[0-9a-f]{8}){4}");
 
