@@ -29,6 +29,7 @@
 # CARMA Cloud Specific
 ######################
 carmacloudvol/
+carma-cloud-config/cc_admin_password
 
 # Environment Secrets, SSL/TLS
 ##############################

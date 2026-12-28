@@ -1,8 +1,5 @@
 FROM ubuntu:22.04
 
-ARG CC_USER="cc_admin" 
-ARG CC_PSWD="admin_testpw"
-
 # Copy optional perimeter certs (safe even if empty)
 COPY perimeter-certs/ /tmp/perimeter-certs/
 
@@ -30,8 +27,10 @@ COPY lib /home/carma-cloud/lib
 COPY web /home/carma-cloud/web
 COPY osmbin /home/carma-cloud/osmbin
 COPY *.sh /home/carma-cloud/
-COPY scripts/build.sh /home/carma-cloud/scripts/build.sh
+COPY scripts/build.sh scripts/create_admin.sh scripts/docker-entrypoint.sh /home/carma-cloud/scripts/
 
 # download carma-cloud source
 RUN /home/carma-cloud/scripts/build.sh
-ENTRYPOINT [ "/opt/tomcat/bin/catalina.sh", "run" ]
+# The admin user is created at container start from CC_ADMIN_PASSWORD_FILE or
+# CC_ADMIN_PASSWORD (see scripts/create_admin.sh); no login is built into the image.
+ENTRYPOINT [ "/home/carma-cloud/scripts/docker-entrypoint.sh" ]

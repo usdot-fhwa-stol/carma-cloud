@@ -119,12 +119,29 @@ public class UserMgr extends HttpServlet
 
 	public static void main(String[] sArgs)
 	{
+		if (sArgs.length < 1 || sArgs.length > 2)
+		{
+			System.err.println("Usage: UserMgr <username> [password]");
+			System.err.println("If the password is omitted it is read from the first line of standard input.");
+			System.exit(1);
+		}
 		String sUser = sArgs[0];
-		String sPass = sArgs[1];
 
 		byte[] ySalt = new byte[32]; // use 256-bit algorithm
 		try
 		{
+			String sPass;
+			if (sArgs.length == 2)
+				sPass = sArgs[1];
+			else // read from stdin so the password is not visible in the process list
+				sPass = new java.io.BufferedReader(new java.io.InputStreamReader(System.in)).readLine();
+
+			if (sPass == null || sPass.isEmpty())
+			{
+				System.err.println("A non-empty password is required");
+				System.exit(1);
+			}
+
 			java.security.SecureRandom.getInstance("SHA1PRNG").nextBytes(ySalt);
 			StringBuilder sBuf = new StringBuilder();
 			UserMgr.getSecurePassword(sPass, ySalt, sBuf);

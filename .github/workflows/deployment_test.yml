@@ -50,10 +50,27 @@ jobs:
                 chown -R tomcat:tomcat /opt/tomcat/logs
                 chown -R tomcat:tomcat /opt/tomcat/temp
                 chown -R tomcat:tomcat /opt/tomcat/work
+          - name: Create admin user
+            env:
+                # Password for the CI login test, stored as a repository secret
+                CI_ADMIN_PASSWORD: ${{ secrets.CC_ADMIN_PASSWORD }}
+            run: |
+                # Without a password the admin must not be created
+                if env -u CC_ADMIN_PASSWORD -u CC_ADMIN_PASSWORD_FILE /home/carma-cloud/scripts/create_admin.sh; then
+                  echo "create_admin.sh must refuse to run without a password"; exit 1
+                fi
+                if [[ -z "${CI_ADMIN_PASSWORD}" ]]; then
+                  echo "The CC_ADMIN_PASSWORD repository secret is not set"; exit 1
+                fi
+                CC_ADMIN_PASSWORD="${CI_ADMIN_PASSWORD}" /home/carma-cloud/scripts/create_admin.sh
           - name: Start Tomcat and verify deployment
+            env:
+                CC_ADMIN_PASSWORD: ${{ secrets.CC_ADMIN_PASSWORD }}
             run: |
                 /opt/tomcat/bin/catalina.sh start
                 sleep 10
                 if [[ `grep "startup in" /opt/tomcat/logs/catalina.out | wc -l` -ne "1" ]]; then exit 1; fi
                 if [[ `wget -O - http://carmacloud:8080 | grep "CARMAcloud Login" | wc -l` -ne "1" ]]; then exit 2; fi
-                if [[ `wget -O - --post-data="uname=ccadmin&pword=admin_testpw" http://carmacloud:8080/api/auth/login | grep "token" | wc -l` -ne "1" ]]; then exit 3; fi
+                if [[ `wget -O - --post-data="uname=ccadmin&pword=${CC_ADMIN_PASSWORD}" http://carmacloud:8080/api/auth/login | grep "token" | wc -l` -ne "1" ]]; then exit 3; fi
+                # The old public default password must no longer log in
+                if [[ `wget -O - --post-data="uname=ccadmin&pword=admin_testpw" http://carmacloud:8080/api/auth/login | grep "token" | wc -l` -ne "0" ]]; then exit 4; fi

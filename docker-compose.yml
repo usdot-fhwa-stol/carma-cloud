@@ -5,6 +5,13 @@ services:
     extra_hosts:
       carmacloud: "127.0.0.1"
     container_name: carma-cloud
+    # The admin password is read from a Docker secret at startup; the container
+    # refuses to start without it. See README "Set the admin password".
+    environment:
+      CC_ADMIN_USER: ${CC_ADMIN_USER:-ccadmin}
+      CC_ADMIN_PASSWORD_FILE: /run/secrets/cc_admin_password
+    secrets:
+      - cc_admin_password
     volumes:
       - ./carmacloudvol/logs:/opt/tomcat/logs
       - ./carmacloudvol/work/carmacloud/xodr:/opt/tomcat/work/carmacloud/xodr
@@ -31,6 +38,8 @@ services:
 volumes:
   mqtt-datavolume:
 secrets:
+  cc_admin_password:
+    file: ${CC_ADMIN_SECRET_FILE:-./carma-cloud-config/cc_admin_password}
   mqtt_passwd:
     file: ${MQTT_PASSWORD_FILE:-./mosquitto/config/mqtt_passwd}
 
