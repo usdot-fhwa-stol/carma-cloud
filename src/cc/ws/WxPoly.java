@@ -48,7 +48,7 @@ public class WxPoly extends HttpServlet
 			oResponse.sendError(HttpServletResponse.SC_UNAUTHORIZED);
 			return;
 		}
-		// bounding box as "lon,lat,lon,lat": top left then bottom right corner
+		// bounding box as "minLon,minLat,maxLon,maxLat" (bottom left, then top right corner)
 		String sLatLonId = oRequest.getParameter("bbox");
 		if (!isValidBoundingBox(sLatLonId))
 		{
@@ -149,7 +149,8 @@ public class WxPoly extends HttpServlet
 	
 	/**
 	 * Checks that the bounding box has four finite coordinates in the form
-	 * "lon,lat,lon,lat" within valid longitude and latitude ranges.
+	 * "minLon,minLat,maxLon,maxLat" within valid longitude and latitude ranges.
+	 * The order is not enforced: a box drawn the other way creates no controls, as before.
 	 */
 	static boolean isValidBoundingBox(String sBbox)
 	{
