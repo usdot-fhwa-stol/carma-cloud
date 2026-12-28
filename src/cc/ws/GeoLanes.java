@@ -68,12 +68,12 @@ public class GeoLanes extends HttpServlet
 			return;
 		}
 		String sId = "/" + sUriParts[nLen - 4] + "/" + sUriParts[nLen - 3] + "/" + sUriParts[nLen - 2] + "/" + sUriParts[nLen - 1];
-		if (!TrafCtrl.isValidId(sId)) // the id becomes part of a file path
+		Path oPath = TrafCtrl.getIdFile(m_sBaseDir, sId, ""); // the id becomes part of a file path
+		if (oPath == null)
 		{
 			oResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
 			return;
 		}
-		Path oPath = Paths.get(m_sBaseDir + sId.substring(1));
 		if (!Files.exists(oPath))
 			return;
 		

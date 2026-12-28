@@ -11,6 +11,7 @@ import java.io.OutputStream;
 import java.nio.channels.Channels;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
@@ -64,11 +65,14 @@ public abstract class FileUtil
 	 * makes sure the result stays inside that directory. Relative paths are
 	 * resolved against the base directory; absolute paths are used as given.
 	 * The result is normalized, so ".." segments cannot leave the base directory.
+	 * Symbolic links are followed, so a link inside the base directory that
+	 * points outside it is rejected, and so is a link whose target is missing.
+	 * A file that does not exist is accepted, so callers can still answer 404.
 	 *
 	 * @param sBaseDir directory the path must stay inside
 	 * @param sUserPath path received in the request
-	 * @return the normalized path, or null if it is missing, invalid, or
-	 * outside the base directory
+	 * @return the real path, with links resolved, or null if it is missing,
+	 * invalid, or outside the base directory
 	 */
 	public static Path resolveUnder(String sBaseDir, String sUserPath)
 	{
@@ -80,11 +84,36 @@ public abstract class FileUtil
 			Path oPath = oBase.resolve(sUserPath).normalize();
 			if (!oPath.startsWith(oBase) || oPath.equals(oBase))
 				return null;
-			return oPath;
+			// normalize() does not follow symbolic links, so check where the path really leads
+			Path oRealBase = toRealPath(oBase);
+			Path oRealPath = toRealPath(oPath);
+			if (!oRealPath.startsWith(oRealBase) || oRealPath.equals(oRealBase))
+				return null;
+			return oRealPath;
 		}
-		catch (InvalidPathException oEx) // for example a NUL character
+		catch (InvalidPathException | IOException oEx) // for example a NUL character, or a link to a missing file
 		{
 			return null;
 		}
+	}
+	
+	
+	/**
+	 * Follows the symbolic links of the longest part of the path that exists,
+	 * and appends the rest of the path, which does not exist yet.
+	 *
+	 * @param oPath absolute, normalized path
+	 * @return the real path
+	 * @throws IOException if a link points to a file that does not exist
+	 */
+	private static Path toRealPath(Path oPath)
+	   throws IOException
+	{
+		Path oExisting = oPath;
+		while (oExisting != null && !Files.exists(oExisting, LinkOption.NOFOLLOW_LINKS))
+			oExisting = oExisting.getParent();
+		if (oExisting == null)
+			return oPath;
+		return oExisting.toRealPath().resolve(oExisting.relativize(oPath));
 	}
 }

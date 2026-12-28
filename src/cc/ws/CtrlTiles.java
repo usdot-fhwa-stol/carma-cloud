@@ -496,17 +496,17 @@ public class CtrlTiles extends HttpServlet
 				}
 			}
 
-			String sId = oReq.getParameter("id");
-			if (!TrafCtrl.isValidId(sId)) // the id becomes part of a file path
+			// the id becomes part of a file path, which must stay inside the control directory
+			Path oFile = TrafCtrl.getIdFile(g_sCtrlDir, oReq.getParameter("id"), ".bin");
+			if (oFile == null)
 			{
 				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
 				return;
 			}
 			int nStartIndex = Integer.parseInt(oReq.getParameter("s")) * 4 + 1; // add one since we use the growable arrays with the insertion index at position 0
 			int nEndIndex = Integer.parseInt(oReq.getParameter("e")) * 4 + 1;
-			String sFile = g_sCtrlDir + sId + ".bin";
 			TrafCtrl oOriginalCtrl;
-			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(Paths.get(sFile)))))
+			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(oFile))))
 			{
 				oOriginalCtrl = new TrafCtrl(oIn, true, true);
 			}
@@ -604,15 +604,15 @@ public class CtrlTiles extends HttpServlet
 					nControlValue = Integer.parseInt(sVal);
 			}
 
-			String sId = oReq.getParameter("id");
-			if (!TrafCtrl.isValidId(sId)) // the id becomes part of a file path
+			// the id becomes part of a file path, which must stay inside the control directory
+			Path oFile = TrafCtrl.getIdFile(g_sCtrlDir, oReq.getParameter("id"), ".bin");
+			if (oFile == null)
 			{
 				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
 				return;
 			}
-			String sFile = g_sCtrlDir + sId + ".bin";
 			TrafCtrl oOriginalCtrl;
-			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(Paths.get(sFile)))))
+			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(oFile))))
 			{
 				oOriginalCtrl = new TrafCtrl(oIn, true, true);
 			}
@@ -703,8 +703,8 @@ public class CtrlTiles extends HttpServlet
 				return;
 			}
 			String sLineArcFile = oPath.toString();
-			String sPvmtFile = sLineArcFile.replace("/direction", "/pavement") + ".pvmt";
-			if (FileUtil.resolveUnder(g_sLineArcDir, sPvmtFile) == null)
+			Path oPvmtPath = FileUtil.resolveUnder(g_sLineArcDir, sLineArcFile.replace("/direction", "/pavement") + ".pvmt");
+			if (oPvmtPath == null)
 			{
 				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
 				return;
@@ -937,7 +937,7 @@ public class CtrlTiles extends HttpServlet
 			ProcLatPerm.renderTiledData(oCtrls, nTiles, nColors);
 			
 			ArrayList<CtrlLineArcs> oPvmt = new ArrayList();
-			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(Files.newInputStream(Paths.get(sPvmtFile)))))
+			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(Files.newInputStream(oPvmtPath))))
 			{
 				while (oIn.available() > 0)
 				{

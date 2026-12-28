@@ -681,6 +681,26 @@ public class TrafCtrl extends ArrayList<TrafCtrlPt> implements Comparable<TrafCt
 	}
 
 
+	/**
+	 * Gets the file for an id received in a request, for example
+	 * "<sDir>/fe2d51d4/1ee221e4/11622958/2c49f584.bin". The id must be valid
+	 * and the file must stay inside the directory, also when symbolic links
+	 * are followed.
+	 *
+	 * @param sDir directory the file must stay inside
+	 * @param sId id received in the request
+	 * @param sExt file extension, for example ".bin", or "" for none
+	 * @return the file, or null if the id is invalid or the file would be
+	 * outside the directory
+	 */
+	public static Path getIdFile(String sDir, String sId, String sExt)
+	{
+		if (!isValidId(sId))
+			return null;
+		return FileUtil.resolveUnder(sDir, sId.substring(1) + sExt);
+	}
+
+
 	public static String getId(byte[] yId)
 	{
 		StringBuilder sBuf = new StringBuilder(16);
