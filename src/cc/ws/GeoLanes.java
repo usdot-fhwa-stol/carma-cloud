@@ -62,8 +62,18 @@ public class GeoLanes extends HttpServlet
 	{
 		String[] sUriParts = oRequest.getRequestURI().split("/");
 		int nLen = sUriParts.length;
-		String sId = sUriParts[nLen - 4] + "/" + sUriParts[nLen - 3] + "/" + sUriParts[nLen - 2] + "/" + sUriParts[nLen - 1];
-		Path oPath = Paths.get(m_sBaseDir + sId);
+		if (nLen < 4)
+		{
+			oResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
+			return;
+		}
+		String sId = "/" + sUriParts[nLen - 4] + "/" + sUriParts[nLen - 3] + "/" + sUriParts[nLen - 2] + "/" + sUriParts[nLen - 1];
+		if (!TrafCtrl.isValidId(sId)) // the id becomes part of a file path
+		{
+			oResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
+			return;
+		}
+		Path oPath = Paths.get(m_sBaseDir + sId.substring(1));
 		if (!Files.exists(oPath))
 			return;
 		

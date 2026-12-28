@@ -23,6 +23,7 @@ import java.nio.channels.Channels;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
+import java.util.regex.Pattern;
 
 
 public class TrafCtrl extends ArrayList<TrafCtrlPt> implements Comparable<TrafCtrl>
@@ -659,6 +660,26 @@ public class TrafCtrl extends ArrayList<TrafCtrlPt> implements Comparable<TrafCt
 	}
 	
 	
+	/**
+	 * Format of the text ids created by {@link #getId(byte[])}: four groups of
+	 * eight lowercase hexadecimal characters, each starting with "/".
+	 */
+	private static final Pattern ID_PATTERN = Pattern.compile("(/[0-9a-f]{8}){4}");
+
+
+	/**
+	 * Checks that an id received in a request has the format created by
+	 * {@link #getId(byte[])}, so it can be used safely in a file path.
+	 *
+	 * @param sId id to check
+	 * @return true if the id is valid
+	 */
+	public static boolean isValidId(String sId)
+	{
+		return sId != null && ID_PATTERN.matcher(sId).matches();
+	}
+
+
 	public static String getId(byte[] yId)
 	{
 		StringBuilder sBuf = new StringBuilder(16);

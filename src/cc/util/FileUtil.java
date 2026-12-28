@@ -10,7 +10,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.channels.Channels;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
@@ -54,5 +56,35 @@ public abstract class FileUtil
 	   throws IOException
 	{
 		return Channels.newInputStream(Files.newByteChannel(oPath, READ));
+	}
+
+
+	/**
+	 * Resolves a path received in a request against a base directory and
+	 * makes sure the result stays inside that directory. Relative paths are
+	 * resolved against the base directory; absolute paths are used as given.
+	 * The result is normalized, so ".." segments cannot leave the base directory.
+	 *
+	 * @param sBaseDir directory the path must stay inside
+	 * @param sUserPath path received in the request
+	 * @return the normalized path, or null if it is missing, invalid, or
+	 * outside the base directory
+	 */
+	public static Path resolveUnder(String sBaseDir, String sUserPath)
+	{
+		if (sBaseDir == null || sUserPath == null || sUserPath.isEmpty())
+			return null;
+		try
+		{
+			Path oBase = Paths.get(sBaseDir).toAbsolutePath().normalize();
+			Path oPath = oBase.resolve(sUserPath).normalize();
+			if (!oPath.startsWith(oBase) || oPath.equals(oBase))
+				return null;
+			return oPath;
+		}
+		catch (InvalidPathException oEx) // for example a NUL character
+		{
+			return null;
+		}
 	}
 }

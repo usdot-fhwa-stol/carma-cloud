@@ -77,7 +77,7 @@ function carmaclEndWx({target, lngLat, point})
 			$.ajax(
 			{
 				url: '/api/wxpoly',
-				data: aRing[3][0].toFixed(7) + ',' + aRing[3][1].toFixed(7)+ ',' + aRing[1][0].toFixed(7) + ',' + aRing[1][1].toFixed(7),
+				data: {'token': sessionStorage.token, 'bbox': aRing[3][0].toFixed(7) + ',' + aRing[3][1].toFixed(7)+ ',' + aRing[1][0].toFixed(7) + ',' + aRing[1][1].toFixed(7)},
 				type: 'POST'
 			}).done(weatherpolySuccess).always(function() 
 			{

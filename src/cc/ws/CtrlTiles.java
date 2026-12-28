@@ -66,6 +66,7 @@ public class CtrlTiles extends HttpServlet
 	static int g_nZoom;
 	static String g_sTdFileFormat;
 	static String g_sCtrlDir;
+	static String g_sLineArcDir;
 	int[] m_nZoomFilter = new int[]
 	{
 		18, //{"signal"}, 
@@ -104,6 +105,7 @@ public class CtrlTiles extends HttpServlet
 			Units.getInstance().init(oConfig.getInitParameter("units"));
 			String sXodrDir = oConfig.getInitParameter("xodrdir");
 			String sLineArcBaseDir = oConfig.getInitParameter("linearcdir");
+			g_sLineArcDir = sLineArcBaseDir;
 			String sTrackFile = oConfig.getInitParameter("trackfile");
 			g_sCtrlDir = oConfig.getInitParameter("ctrldir");
 			double dExplodeStep = Double.parseDouble(oConfig.getInitParameter("explodestep"));
@@ -495,6 +497,11 @@ public class CtrlTiles extends HttpServlet
 			}
 
 			String sId = oReq.getParameter("id");
+			if (!TrafCtrl.isValidId(sId)) // the id becomes part of a file path
+			{
+				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
+				return;
+			}
 			int nStartIndex = Integer.parseInt(oReq.getParameter("s")) * 4 + 1; // add one since we use the growable arrays with the insertion index at position 0
 			int nEndIndex = Integer.parseInt(oReq.getParameter("e")) * 4 + 1;
 			String sFile = g_sCtrlDir + sId + ".bin";
@@ -537,6 +544,11 @@ public class CtrlTiles extends HttpServlet
 		try
 		{
 			String sId = oReq.getParameter("id");
+			if (!TrafCtrl.isValidId(sId)) // the id becomes part of a file path
+			{
+				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
+				return;
+			}
 			if (!ProcCtrl.deleteControl(sId))
 				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
 			
@@ -593,6 +605,11 @@ public class CtrlTiles extends HttpServlet
 			}
 
 			String sId = oReq.getParameter("id");
+			if (!TrafCtrl.isValidId(sId)) // the id becomes part of a file path
+			{
+				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
+				return;
+			}
 			String sFile = g_sCtrlDir + sId + ".bin";
 			TrafCtrl oOriginalCtrl;
 			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(Paths.get(sFile)))))
@@ -678,11 +695,20 @@ public class CtrlTiles extends HttpServlet
 	{
 		try
 		{
-			String sLineArcFile = oReq.getParameter("clafile");
-			if (sLineArcFile == null)
+			// clafile is a full path; it must stay inside the line arc directory
+			Path oPath = FileUtil.resolveUnder(g_sLineArcDir, oReq.getParameter("clafile"));
+			if (oPath == null)
+			{
+				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
 				return;
+			}
+			String sLineArcFile = oPath.toString();
 			String sPvmtFile = sLineArcFile.replace("/direction", "/pavement") + ".pvmt";
-			Path oPath = Paths.get(sLineArcFile);
+			if (FileUtil.resolveUnder(g_sLineArcDir, sPvmtFile) == null)
+			{
+				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
+				return;
+			}
 			if (!Files.exists(oPath))
 				return;
 			ArrayList<CtrlLineArcs> oClas = new ArrayList();
