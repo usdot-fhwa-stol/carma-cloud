@@ -156,7 +156,7 @@ public class WxPoly extends HttpServlet
 	{
 		if (sBbox == null)
 			return false;
-		String[] sOrds = sBbox.split(",");
+		String[] sOrds = sBbox.split(",", -1); // -1 keeps trailing empty values, so "1,2,3,4," is rejected
 		if (sOrds.length != 4)
 			return false;
 		double[] dOrds = new double[4];
