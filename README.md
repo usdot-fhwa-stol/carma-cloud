@@ -21,19 +21,19 @@ CARMAcloud can be deployed on a Linux server. Ensure you have a properly configu
 > If you encounter build errors related to downloading dependencies and your organization uses private Certificate Authorities (CA), TLS inspection, or a corporate VPN that intercepts HTTPS traffic, then consider [installing organizations perimeter certificates](perimeter-certs/README.md).
 
 #### Set the admin password
-The image has no built-in login. The admin user is created each time the container starts, using a password you provide. If no password is given, the container stops with an error.
+The image has no built-in login. The admin user is created each time the container starts, using a password you provide in a file. If no password file is given, or the password does not meet the rules below, the container stops with an error.
 
-| Variable | Description |
-|----------|-------------|
-| `CC_ADMIN_PASSWORD_FILE` | Path, inside the container, to a file containing the admin password, e.g. a Docker secret. Recommended. |
-| `CC_ADMIN_PASSWORD` | The admin password itself. Use only when a secret file is not possible, because environment variables are visible through `docker inspect`. |
-| `CC_ADMIN_USER` | Admin username. Defaults to `ccadmin`. |
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `CC_ADMIN_PASSWORD_FILE` | Yes | Path, inside the container, to a file containing the admin password, for example a Docker secret. |
+| `CC_ADMIN_USER` | No | Admin username. Defaults to `ccadmin`. |
 
-The password must be at least 12 characters. With docker compose, write the password to `carma-cloud-config/cc_admin_password` (ignored by git), or point `CC_ADMIN_SECRET_FILE` at another file. It is mounted as the `cc_admin_password` secret:
+The password must be at least 12 characters, must not be the same as the username, and must not be the old default password. Passing the password itself in an environment variable is not supported, because environment variables can be read with `docker inspect`.
+
+With docker compose, write the password to `carma-cloud-config/cc_admin_password` (ignored by git), or point `CC_ADMIN_SECRET_FILE` at another file. It is mounted as the `cc_admin_password` secret:
 
 ```
-read -s -p "CARMA Cloud admin password: " PW && printf '%s' "$PW" > carma-cloud-config/cc_admin_password && unset PW
-chmod 600 carma-cloud-config/cc_admin_password
+(umask 077; read -s -p "CARMA Cloud admin password: " PW && echo && printf '%s' "$PW" > carma-cloud-config/cc_admin_password)
 docker compose up -d
 ```
 

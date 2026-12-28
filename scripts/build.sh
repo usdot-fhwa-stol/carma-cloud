@@ -5,9 +5,6 @@ set -ex
 export JAVA_HOME="/opt/jdk"
 export TOMCAT_HOME="/opt/tomcat"
 
-# No admin user is created here, so no login is baked into the image.
-# The admin is created at deploy time by scripts/create_admin.sh.
-
 cd /home/carma-cloud/src/cc/geosrv
 gcc -c -std=c11 -fPIC -Wall -I "${JAVA_HOME}/include/" -I "${JAVA_HOME}/include/linux/" -I /tmp/proj/src/ cs2cswrapper.c
 gcc -shared cs2cswrapper.o -lproj -o /usr/lib/libcs2cswrapper.so

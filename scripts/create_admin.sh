@@ -2,18 +2,20 @@
 #
 # Creates the CARMA Cloud admin user in user.csv at deploy time.
 #
-# No credentials are built into the image. The password must be supplied
-# when the container starts, using one of:
-#   CC_ADMIN_PASSWORD_FILE  path to a file holding the password (for example a
-#                           Docker secret mounted at /run/secrets/...). Preferred.
-#   CC_ADMIN_PASSWORD       the password itself.
+# No credentials are built into the image. The admin password must be
+# supplied in a file when the container starts:
+#   CC_ADMIN_PASSWORD_FILE  Required. Path to a file holding the admin
+#                           password, for example a Docker secret mounted
+#                           at /run/secrets/cc_admin_password.
 #
-# Optional:
-#   CC_ADMIN_USER           admin username (default: ccadmin)
-#   CC_USER_FILE            user.csv location (default matches pwdfile in web.xml)
+# These settings can be left unset; the default is used when they are:
+#   CC_ADMIN_USER           Admin username. Default: ccadmin
+#   CC_USER_FILE            Where user.csv is written. Default:
+#                           /opt/tomcat/webapps/carmacloud/user.csv, which is
+#                           the pwdfile path in web.xml. Change both together.
 #
-# If no password is given, this script exits with an error so that the
-# service never starts with a known or empty login.
+# The script exits with an error, and the service does not start, if the
+# password is missing or does not meet the rules below.
 
 set -euo pipefail
 
@@ -23,20 +25,26 @@ CC_USER_FILE="${CC_USER_FILE:-${TOMCAT_HOME}/webapps/carmacloud/user.csv}"
 ADMIN_USER="${CC_ADMIN_USER:-ccadmin}"
 MIN_PASSWORD_LENGTH=12
 
-if [[ -n "${CC_ADMIN_PASSWORD_FILE:-}" ]]; then
-    if [[ ! -r "${CC_ADMIN_PASSWORD_FILE}" ]]; then
-        echo "ERROR: CC_ADMIN_PASSWORD_FILE is set but ${CC_ADMIN_PASSWORD_FILE} cannot be read." >&2
-        exit 1
-    fi
-    # $(...) strips the trailing newline that secret files usually have
-    ADMIN_PASSWORD="$(cat "${CC_ADMIN_PASSWORD_FILE}")"
-elif [[ -n "${CC_ADMIN_PASSWORD:-}" ]]; then
-    ADMIN_PASSWORD="${CC_ADMIN_PASSWORD}"
-else
-    echo "ERROR: No CARMA Cloud admin password was provided." >&2
-    echo "Set CC_ADMIN_PASSWORD_FILE (recommended, e.g. a Docker secret) or CC_ADMIN_PASSWORD." >&2
+# Passing the password itself in an environment variable is not supported,
+# because environment variables can be read with docker inspect.
+if [[ -n "${CC_ADMIN_PASSWORD:-}" ]]; then
+    echo "ERROR: CC_ADMIN_PASSWORD is not supported. Put the password in a file and set CC_ADMIN_PASSWORD_FILE." >&2
     exit 1
 fi
+
+if [[ -z "${CC_ADMIN_PASSWORD_FILE:-}" ]]; then
+    echo "ERROR: No CARMA Cloud admin password was provided." >&2
+    echo "Set CC_ADMIN_PASSWORD_FILE to a file containing the password, for example a Docker secret." >&2
+    exit 1
+fi
+
+if [[ ! -r "${CC_ADMIN_PASSWORD_FILE}" ]]; then
+    echo "ERROR: CC_ADMIN_PASSWORD_FILE is set but ${CC_ADMIN_PASSWORD_FILE} cannot be read." >&2
+    exit 1
+fi
+
+# Drop line endings, including Windows \r\n, that editors add to the file
+ADMIN_PASSWORD="$(tr -d '\r\n' < "${CC_ADMIN_PASSWORD_FILE}")"
 
 if [[ ! "${ADMIN_USER}" =~ ^[A-Za-z0-9._-]+$ ]]; then
     echo "ERROR: CC_ADMIN_USER may only contain letters, digits, '.', '_' and '-'." >&2
@@ -45,6 +53,11 @@ fi
 
 if (( ${#ADMIN_PASSWORD} < MIN_PASSWORD_LENGTH )); then
     echo "ERROR: The admin password must be at least ${MIN_PASSWORD_LENGTH} characters." >&2
+    exit 1
+fi
+
+if [[ "${ADMIN_PASSWORD,,}" == "${ADMIN_USER,,}" ]]; then
+    echo "ERROR: The admin password must not be the same as the username." >&2
     exit 1
 fi
 

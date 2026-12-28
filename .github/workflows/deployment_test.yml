@@ -52,17 +52,24 @@ jobs:
                 chown -R tomcat:tomcat /opt/tomcat/work
           - name: Create admin user
             env:
-                # Password for the CI login test, stored as a repository secret
+                # Password for the CI login test, stored as a repository secret.
+                # Use letters and digits only: the login test sends it unencoded.
                 CI_ADMIN_PASSWORD: ${{ secrets.CC_ADMIN_PASSWORD }}
             run: |
-                # Without a password the admin must not be created
-                if env -u CC_ADMIN_PASSWORD -u CC_ADMIN_PASSWORD_FILE /home/carma-cloud/scripts/create_admin.sh; then
-                  echo "create_admin.sh must refuse to run without a password"; exit 1
+                # Without a password file the admin must not be created
+                if /home/carma-cloud/scripts/create_admin.sh; then
+                  echo "create_admin.sh must refuse to run without a password file"; exit 1
+                fi
+                # A password passed directly in the environment must be refused
+                if CC_ADMIN_PASSWORD="${CI_ADMIN_PASSWORD}" /home/carma-cloud/scripts/create_admin.sh; then
+                  echo "create_admin.sh must refuse CC_ADMIN_PASSWORD"; exit 1
                 fi
                 if [[ -z "${CI_ADMIN_PASSWORD}" ]]; then
                   echo "The CC_ADMIN_PASSWORD repository secret is not set"; exit 1
                 fi
-                CC_ADMIN_PASSWORD="${CI_ADMIN_PASSWORD}" /home/carma-cloud/scripts/create_admin.sh
+                (umask 077; printf '%s\n' "${CI_ADMIN_PASSWORD}" > /tmp/cc_admin_password)
+                CC_ADMIN_PASSWORD_FILE=/tmp/cc_admin_password /home/carma-cloud/scripts/create_admin.sh
+                rm -f /tmp/cc_admin_password
           - name: Start Tomcat and verify deployment
             env:
                 CC_ADMIN_PASSWORD: ${{ secrets.CC_ADMIN_PASSWORD }}

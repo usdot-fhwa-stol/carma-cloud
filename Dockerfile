@@ -31,6 +31,6 @@ COPY scripts/build.sh scripts/create_admin.sh scripts/docker-entrypoint.sh /home
 
 # download carma-cloud source
 RUN /home/carma-cloud/scripts/build.sh
-# The admin user is created at container start from CC_ADMIN_PASSWORD_FILE or
-# CC_ADMIN_PASSWORD (see scripts/create_admin.sh); no login is built into the image.
+# The admin user is created at container start from the password file named by
+# CC_ADMIN_PASSWORD_FILE (see scripts/create_admin.sh)
 ENTRYPOINT [ "/home/carma-cloud/scripts/docker-entrypoint.sh" ]
