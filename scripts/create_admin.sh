@@ -85,7 +85,8 @@ LEGACY_DEFAULT_USER="cc_admin"
 if [[ -f "${CC_USER_FILE}" ]]; then
     awk -F',' -v admin="${ADMIN_USER}" -v legacy="${LEGACY_DEFAULT_USER}" \
         'NF >= 3 && $1 != admin && $1 != legacy' "${CC_USER_FILE}" > "${TMP_FILE}"
-    if grep -q "^${LEGACY_DEFAULT_USER}," "${CC_USER_FILE}"; then
+    # When the admin is named cc_admin its old entry is replaced, not removed
+    if [[ "${ADMIN_USER}" != "${LEGACY_DEFAULT_USER}" ]] && grep -q "^${LEGACY_DEFAULT_USER}," "${CC_USER_FILE}"; then
         echo "Removed the old default account '${LEGACY_DEFAULT_USER}' from ${CC_USER_FILE}"
     fi
 fi
