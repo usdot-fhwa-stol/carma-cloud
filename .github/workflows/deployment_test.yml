@@ -35,6 +35,10 @@ jobs:
             run: |
                 cd /home/carma-cloud/scripts
                 ./install_dependencies.sh
+          - name: Run regression tests
+            run: |
+                cd /home/carma-cloud/scripts
+                ./run_tests.sh
           - name: Build
             run: |
                cd /home/carma-cloud/scripts
