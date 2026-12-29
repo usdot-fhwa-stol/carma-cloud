@@ -7,7 +7,7 @@ import javax.servlet.http.HttpServletResponse;
 
 /**
  * Tests GET /api/geolanes/&lt;id&gt; with valid ids, traversal and linked
- * folders (OMDO-199, same issue as CISA F-05).
+ * folders, so that an id cannot reach a file outside the configured folder.
  */
 public final class GeoLanesTest
 {

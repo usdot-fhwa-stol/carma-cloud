@@ -10,8 +10,8 @@ import org.json.JSONObject;
 
 
 /**
- * Tests IHP.getFile with valid, missing, traversal and linked paths
- * (OMDO-199, CISA F-05).
+ * Tests IHP.getFile with valid, missing, traversal and linked paths, so that
+ * a requested file cannot be read from outside the base directory.
  */
 public final class IHPGetFileTest
 {

@@ -6,8 +6,8 @@ import java.nio.file.Path;
 
 
 /**
- * Tests FileUtil.resolveUnder: valid paths, traversal, invalid input and
- * symbolic links (OMDO-199, CISA F-05).
+ * Tests FileUtil.resolveUnder, which keeps a path from a request inside its
+ * folder: valid paths, traversal, invalid input and symbolic links.
  */
 public final class FileUtilTest
 {

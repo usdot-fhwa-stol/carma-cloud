@@ -7,7 +7,8 @@ import java.security.SecureRandom;
 
 /**
  * Tests TrafCtrl.isValidId and TrafCtrl.getIdFile with generated, malformed
- * and null ids (OMDO-199, CISA F-05).
+ * and null ids, so that an id sent in a request cannot name a file outside
+ * the control directory.
  */
 public final class TrafCtrlIdTest
 {

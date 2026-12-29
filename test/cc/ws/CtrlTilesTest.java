@@ -17,8 +17,9 @@ import javax.servlet.http.HttpServletResponse;
 
 /**
  * Tests the CtrlTiles endpoints that build file paths from request
- * parameters: add, saveEdit and delete with the id, and split with clafile
- * (OMDO-199, CISA F-05). Requests go through doPost with a logged in session.
+ * parameters: add, saveEdit and delete with the id, and split with clafile.
+ * Checks that none of them can reach a file outside its folder. Requests go
+ * through doPost with a logged in session.
  */
 public final class CtrlTilesTest
 {

@@ -6,8 +6,8 @@ import javax.servlet.http.HttpServletResponse;
 
 
 /**
- * Tests WxPoly: the bounding box check and the session check with missing,
- * unknown, expired and valid tokens (OMDO-199, CISA F-02).
+ * Tests WxPoly: the bounding box check, and that a weather area is created
+ * only with a valid login (missing, unknown, expired and valid tokens).
  */
 public final class WxPolyTest
 {
