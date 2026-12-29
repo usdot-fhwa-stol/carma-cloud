@@ -16,37 +16,37 @@ public class RSUService {
 	}
 
 	/**
-	 * 
+	 * Builds a new list instead of changing existingRsus, because BSM tasks
+	 * may be iterating over it on other threads.
+	 *
 	 * @param newRSULoc    New RSU location parsed from the request sent by v2xhub
 	 * @param existingRsus The list of existing RSU locations and their bounding
-	 *                     boxes
+	 *                     boxes. It is not changed.
 	 * @param boundingBoxRadius in meter
 	 * @return The updated list of RSU locations
 	 */
 	public static ArrayList<RSUBoundingbox> RegisteringRSU(RSULocation newRSULoc, ArrayList<RSUBoundingbox> existingRsus,
 			double boundingBoxRadius) {
-		if (newRSULoc != null) {
-			if (existingRsus == null) {
-				existingRsus = new ArrayList<RSUBoundingbox>();
-			} else {
-				// check if the new RSU is already registered. If yes, replace existing RSU with
-				// new request RSU. Each RSU is connected to one v2xhub which identified v2xhub
-				// port
-				for (int i = 0; i < existingRsus.size(); i++) {
-					if (existingRsus.get(i).getCenterLoc().v2xhub_port == newRSULoc.v2xhub_port) {
-						existingRsus.remove(i);
-					}
+		if (newRSULoc == null) {
+			LOGGER.debug("Cannot parse new RSU Register request.");
+			return existingRsus;
+		}
+		ArrayList<RSUBoundingbox> updatedRsus = new ArrayList<RSUBoundingbox>();
+		if (existingRsus != null) {
+			// check if the new RSU is already registered. If yes, replace existing RSU with
+			// new request RSU. Each RSU is connected to one v2xhub which identified v2xhub
+			// port
+			for (RSUBoundingbox rsu : existingRsus) {
+				if (rsu.getCenterLoc().v2xhub_port != newRSULoc.v2xhub_port) {
+					updatedRsus.add(rsu);
 				}
 			}
-
-			// Update RSU register timestamp
-			newRSULoc.last_update_at = Instant.now();
-			RSUBoundingbox newRSUBoundingBox = new RSUBoundingbox(newRSULoc, boundingBoxRadius);
-			existingRsus.add(newRSUBoundingBox);
-		} else {
-			LOGGER.debug("Cannot parse new RSU Register request.");
 		}
-		return existingRsus;
+
+		// Update RSU register timestamp
+		newRSULoc.last_update_at = Instant.now();
+		updatedRsus.add(new RSUBoundingbox(newRSULoc, boundingBoxRadius));
+		return updatedRsus;
 	}
 
 	/**

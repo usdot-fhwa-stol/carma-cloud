@@ -51,6 +51,10 @@ public class RSUServlet extends HttpServlet {
 	private double boundingBoxRadius = 0;
 	private V2xHubPorts allowedPorts;
 	private ThreadPoolExecutor bsmExecutor;
+	// RSU list updates replace the list in the servlet context with a new one, so
+	// BSM tasks can keep iterating over the list they were given. The lock keeps
+	// two updates from each building on the same old list and losing one.
+	private final Object rsuListLock = new Object();
 
 	public void init(ServletConfig config) throws ServletException {
 		super.init(config);
@@ -156,17 +160,21 @@ public class RSUServlet extends HttpServlet {
 		} else {
 			int port = V2xHubPorts.parsePort(oReq.getParameter(V2XHUB_PORT));
 			if (port > 0) {// Get RSU location list
-				ArrayList<RSUBoundingbox> rsuList = (ArrayList<RSUBoundingbox>) getServletContext()
-						.getAttribute(RSULIST);
+				ArrayList<RSUBoundingbox> rsuList;
 				ArrayList<RSUBoundingbox> rsuListUpdate = new ArrayList<RSUBoundingbox>();
-				if (rsuList != null) {
-					for (RSUBoundingbox rsu : rsuList) {
-						if (rsu.getCenterLoc().v2xhub_port == port) {
-							continue;
+				synchronized (rsuListLock) {
+					rsuList = (ArrayList<RSUBoundingbox>) getServletContext().getAttribute(RSULIST);
+					if (rsuList != null) {
+						for (RSUBoundingbox rsu : rsuList) {
+							if (rsu.getCenterLoc().v2xhub_port == port) {
+								continue;
+							}
+							rsuListUpdate.add(rsu);
 						}
-						rsuListUpdate.add(rsu);
+						getServletContext().setAttribute(RSULIST, rsuListUpdate);
 					}
-					getServletContext().setAttribute(RSULIST, rsuListUpdate);
+				}
+				if (rsuList != null) {
 					JSONArray rsuArr = RSUService.serializeRSUList(rsuListUpdate);
 					oResponse.put(RSULIST, rsuArr);
 					oRes.setStatus(HttpServletResponse.SC_OK);
@@ -329,17 +337,13 @@ public class RSUServlet extends HttpServlet {
 			return HttpServletResponse.SC_BAD_REQUEST;
 		}
 		// Update RSU location list
-		ArrayList<RSUBoundingbox> existingRSUs = new ArrayList<RSUBoundingbox>();
-		try {
-			existingRSUs = (ArrayList<RSUBoundingbox>) getServletContext().getAttribute(RSULIST);
-		} catch (NullPointerException oEx) {
-			LOGGER.debug("No existing RSU");
-		}
-		ArrayList<RSUBoundingbox> updatedRSUs = RSUService.RegisteringRSU(newRSULoc, existingRSUs, boundingBoxRadius);
-		if (updatedRSUs != null) {
+		ArrayList<RSUBoundingbox> updatedRSUs;
+		synchronized (rsuListLock) {
+			ArrayList<RSUBoundingbox> existingRSUs = (ArrayList<RSUBoundingbox>) getServletContext().getAttribute(RSULIST);
+			updatedRSUs = RSUService.RegisteringRSU(newRSULoc, existingRSUs, boundingBoxRadius);
 			getServletContext().setAttribute(RSULIST, updatedRSUs);
-			LOGGER.debug(updatedRSUs);
 		}
+		LOGGER.debug(updatedRSUs);
 		return HttpServletResponse.SC_OK;
 	}
 
