@@ -1,8 +1,10 @@
 package cc.ctrl;
 
-import cc.test.Check;
+import cc.test.TestUtil;
 import java.nio.file.Path;
 import java.security.SecureRandom;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
 /**
@@ -12,12 +14,8 @@ import java.security.SecureRandom;
  */
 public final class TrafCtrlIdTest
 {
-	private TrafCtrlIdTest()
-	{
-	}
-
-
-	public static void run()
+	@Test
+	void ids()
 		throws Exception
 	{
 		// generated ids
@@ -29,52 +27,50 @@ public final class TrafCtrlIdTest
 			oRng.nextBytes(yId);
 			bAllValid &= TrafCtrl.isValidId(TrafCtrl.getId(yId));
 		}
-		Check.that("1000 ids from TrafCtrl.getId are accepted", bAllValid);
-		Check.that("id of all zero bytes is accepted", TrafCtrl.isValidId(TrafCtrl.getId(new byte[16])));
+		assertTrue(bAllValid, "1000 ids from TrafCtrl.getId are accepted");
+		assertTrue(TrafCtrl.isValidId(TrafCtrl.getId(new byte[16])), "id of all zero bytes is accepted");
 		byte[] yOnes = new byte[16];
 		java.util.Arrays.fill(yOnes, (byte)-1);
-		Check.that("id of all 0xff bytes is accepted", TrafCtrl.isValidId(TrafCtrl.getId(yOnes)));
-		Check.that("example id from the comment is accepted", TrafCtrl.isValidId("/fe2d51d4/1ee221e4/11622958/2c49f584"));
+		assertTrue(TrafCtrl.isValidId(TrafCtrl.getId(yOnes)), "id of all 0xff bytes is accepted");
+		assertTrue(TrafCtrl.isValidId("/fe2d51d4/1ee221e4/11622958/2c49f584"), "example id from the comment is accepted");
 
 		// malformed ids
 		String sId = "/fe2d51d4/1ee221e4/11622958/2c49f584";
-		Check.that("traversal is rejected", !TrafCtrl.isValidId("/../../../../etc/passwd"));
-		Check.that("\"..\" group is rejected", !TrafCtrl.isValidId("/fe2d51d4/../11622958/2c49f584"));
-		Check.that("uppercase hex is rejected", !TrafCtrl.isValidId(sId.toUpperCase()));
-		Check.that("non-hex character is rejected", !TrafCtrl.isValidId("/fe2d51d4/1ee221e4/11622958/2c49f58g"));
-		Check.that("missing leading slash is rejected", !TrafCtrl.isValidId(sId.substring(1)));
-		Check.that("trailing slash is rejected", !TrafCtrl.isValidId(sId + "/"));
-		Check.that("trailing data is rejected", !TrafCtrl.isValidId(sId + "/x"));
-		Check.that("trailing newline is rejected", !TrafCtrl.isValidId(sId + "\n"));
-		Check.that("three groups are rejected", !TrafCtrl.isValidId("/fe2d51d4/1ee221e4/11622958"));
-		Check.that("five groups are rejected", !TrafCtrl.isValidId(sId + "/2c49f584"));
-		Check.that("short group is rejected", !TrafCtrl.isValidId("/fe2d51d4/1ee221e4/11622958/2c49f58"));
-		Check.that("backslashes are rejected", !TrafCtrl.isValidId(sId.replace('/', '\\')));
-		Check.that("empty id is rejected", !TrafCtrl.isValidId(""));
+		assertTrue(!TrafCtrl.isValidId("/../../../../etc/passwd"), "traversal is rejected");
+		assertTrue(!TrafCtrl.isValidId("/fe2d51d4/../11622958/2c49f584"), "\"..\" group is rejected");
+		assertTrue(!TrafCtrl.isValidId(sId.toUpperCase()), "uppercase hex is rejected");
+		assertTrue(!TrafCtrl.isValidId("/fe2d51d4/1ee221e4/11622958/2c49f58g"), "non-hex character is rejected");
+		assertTrue(!TrafCtrl.isValidId(sId.substring(1)), "missing leading slash is rejected");
+		assertTrue(!TrafCtrl.isValidId(sId + "/"), "trailing slash is rejected");
+		assertTrue(!TrafCtrl.isValidId(sId + "/x"), "trailing data is rejected");
+		assertTrue(!TrafCtrl.isValidId(sId + "\n"), "trailing newline is rejected");
+		assertTrue(!TrafCtrl.isValidId("/fe2d51d4/1ee221e4/11622958"), "three groups are rejected");
+		assertTrue(!TrafCtrl.isValidId(sId + "/2c49f584"), "five groups are rejected");
+		assertTrue(!TrafCtrl.isValidId("/fe2d51d4/1ee221e4/11622958/2c49f58"), "short group is rejected");
+		assertTrue(!TrafCtrl.isValidId(sId.replace('/', '\\')), "backslashes are rejected");
+		assertTrue(!TrafCtrl.isValidId(""), "empty id is rejected");
 
 		// null id
-		Check.that("null id is rejected", !TrafCtrl.isValidId(null));
+		assertTrue(!TrafCtrl.isValidId(null), "null id is rejected");
 
 		// getIdFile
-		Path oTmp = Check.tempDir("trafctrltest");
+		Path oTmp = TestUtil.tempDir("trafctrltest");
 		try
 		{
 			String sDir = oTmp.resolve("ctrls").toString();
-			Check.that("getIdFile builds the file inside the folder",
-				oTmp.resolve("ctrls/fe2d51d4/1ee221e4/11622958/2c49f584.bin").equals(TrafCtrl.getIdFile(sDir, sId, ".bin")));
-			Check.that("getIdFile without an extension",
-				oTmp.resolve("ctrls/fe2d51d4/1ee221e4/11622958/2c49f584").equals(TrafCtrl.getIdFile(sDir + "/", sId, "")));
-			Check.that("getIdFile rejects traversal", TrafCtrl.getIdFile(sDir, "/../../../../etc/passwd", ".bin") == null);
-			Check.that("getIdFile rejects null", TrafCtrl.getIdFile(sDir, null, ".bin") == null);
-			Path oOutside = Check.write(oTmp.resolve("outside/11622958/2c49f584.bin"), "secret").getParent().getParent();
-			if (Check.symlink(oTmp.resolve("ctrls/fe2d51d4/1ee221e4"), oOutside))
-				Check.that("getIdFile rejects an id folder linked outside", TrafCtrl.getIdFile(sDir, sId, ".bin") == null);
+			assertTrue(oTmp.resolve("ctrls/fe2d51d4/1ee221e4/11622958/2c49f584.bin").equals(TrafCtrl.getIdFile(sDir, sId, ".bin")), "getIdFile builds the file inside the folder");
+			assertTrue(oTmp.resolve("ctrls/fe2d51d4/1ee221e4/11622958/2c49f584").equals(TrafCtrl.getIdFile(sDir + "/", sId, "")), "getIdFile without an extension");
+			assertTrue(TrafCtrl.getIdFile(sDir, "/../../../../etc/passwd", ".bin") == null, "getIdFile rejects traversal");
+			assertTrue(TrafCtrl.getIdFile(sDir, null, ".bin") == null, "getIdFile rejects null");
+			Path oOutside = TestUtil.write(oTmp.resolve("outside/11622958/2c49f584.bin"), "secret").getParent().getParent();
+			if (TestUtil.symlink(oTmp.resolve("ctrls/fe2d51d4/1ee221e4"), oOutside))
+				assertTrue(TrafCtrl.getIdFile(sDir, sId, ".bin") == null, "getIdFile rejects an id folder linked outside");
 			else
-				Check.skip("getIdFile rejects an id folder linked outside", "this system cannot create symbolic links");
+				TestUtil.skip("this system cannot create symbolic links");
 		}
 		finally
 		{
-			Check.deleteTree(oTmp);
+			TestUtil.deleteTree(oTmp);
 		}
 	}
 }

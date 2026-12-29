@@ -1,12 +1,14 @@
 package cc.ihp;
 
-import cc.test.Check;
+import cc.test.TestUtil;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.json.JSONObject;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
 /**
@@ -15,20 +17,16 @@ import org.json.JSONObject;
  */
 public final class IHPGetFileTest
 {
-	private IHPGetFileTest()
-	{
-	}
-
-
-	public static void run()
+	@Test
+	void getFile()
 		throws Exception
 	{
-		Path oTmp = Check.tempDir("ihptest");
+		Path oTmp = TestUtil.tempDir("ihptest");
 		try
 		{
 			Path oBase = oTmp.resolve("ihp");
-			Check.write(oBase.resolve("202601/20260115/ihplog_20260115_120000.csv"), "a,b\n1,2\n");
-			Path oSecret = Check.write(oTmp.resolve("secret.txt"), "secret");
+			TestUtil.write(oBase.resolve("202601/20260115/ihplog_20260115_120000.csv"), "a,b\n1,2\n");
+			Path oSecret = TestUtil.write(oTmp.resolve("secret.txt"), "secret");
 
 			IHP oIhp = new IHP();
 			Field oBaseDir = IHP.class.getDeclaredField("m_sBaseDir");
@@ -39,31 +37,31 @@ public final class IHPGetFileTest
 
 			JSONObject oJson = new JSONObject();
 			int nStatus = getFile(oGetFile, oIhp, "202601/20260115/ihplog_20260115_120000.csv", oJson);
-			Check.that("log file inside the folder returns 200 with its contents", nStatus == HttpServletResponse.SC_OK && oJson.getString("csv").equals("a,b\n1,2\n"));
+			assertTrue(nStatus == HttpServletResponse.SC_OK && oJson.getString("csv").equals("a,b\n1,2\n"), "log file inside the folder returns 200 with its contents");
 
 			oJson = new JSONObject();
 			nStatus = getFile(oGetFile, oIhp, "202601/missing.csv", oJson);
-			Check.that("missing file inside the folder returns 404", nStatus == HttpServletResponse.SC_NOT_FOUND);
+			assertTrue(nStatus == HttpServletResponse.SC_NOT_FOUND, "missing file inside the folder returns 404");
 
 			for (String sFile : new String[]{"../secret.txt", "../../etc/passwd", "202601/../../secret.txt", oSecret.toString(), "/etc/passwd", "", null})
 			{
 				oJson = new JSONObject();
 				nStatus = getFile(oGetFile, oIhp, sFile, oJson);
-				Check.that("file=" + sFile + " returns 400 without contents", nStatus == HttpServletResponse.SC_BAD_REQUEST && !oJson.has("csv"));
+				assertTrue(nStatus == HttpServletResponse.SC_BAD_REQUEST && !oJson.has("csv"), "file=" + sFile + " returns 400 without contents");
 			}
 
-			if (Check.symlink(oBase.resolve("202601/link.csv"), oSecret))
+			if (TestUtil.symlink(oBase.resolve("202601/link.csv"), oSecret))
 			{
 				oJson = new JSONObject();
 				nStatus = getFile(oGetFile, oIhp, "202601/link.csv", oJson);
-				Check.that("link inside the folder to a file outside returns 400 without contents", nStatus == HttpServletResponse.SC_BAD_REQUEST && !oJson.has("csv"));
+				assertTrue(nStatus == HttpServletResponse.SC_BAD_REQUEST && !oJson.has("csv"), "link inside the folder to a file outside returns 400 without contents");
 			}
 			else
-				Check.skip("link inside the folder to a file outside returns 400", "this system cannot create symbolic links");
+				TestUtil.skip("this system cannot create symbolic links");
 		}
 		finally
 		{
-			Check.deleteTree(oTmp);
+			TestUtil.deleteTree(oTmp);
 		}
 	}
 
@@ -71,6 +69,6 @@ public final class IHPGetFileTest
 	private static int getFile(Method oGetFile, IHP oIhp, String sFile, JSONObject oJson)
 		throws Exception
 	{
-		return (Integer)oGetFile.invoke(oIhp, Check.request("/api/ihp/getFile", "file", sFile), oJson);
+		return (Integer)oGetFile.invoke(oIhp, TestUtil.request("/api/ihp/getFile", "file", sFile), oJson);
 	}
 }

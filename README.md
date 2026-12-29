@@ -150,11 +150,13 @@ Example:
 
 ### Regression Tests
 
-The regression tests in the test folder check request validation, such as login checks and file paths that must stay inside their folders. They need no test framework. Run them on a machine set up with scripts/install_dependencies.sh, before scripts/build.sh:
+The regression tests in the test folder use JUnit 5. They check how CARMA Cloud handles requests, such as malformed or oversized input, missing fields, login checks, file paths and resource limits. Run them on a machine set up with scripts/install_dependencies.sh, before scripts/build.sh:
 ```
 ./scripts/run_tests.sh
 ```
-The script exits with a non-zero status if a test fails. The Deployment Test workflow runs it on every pull request. Set JAVA_HOME or SERVLET_API_JAR to use a JDK or servlet API other than the ones in /opt.
+The script downloads the JUnit 5 console launcher into test-lib/ the first time and checks its SHA-256 on every run. It then compiles src and test, runs every test class and exits with a non-zero status if a test fails. The Deployment Test workflow runs it on every pull request. Set JAVA_HOME or SERVLET_API_JAR to use a JDK or servlet API other than the ones in /opt.
+
+To add tests, create a class whose name ends in `Test` in the test folder, in the package of the code it tests, and write JUnit 5 `@Test` methods. `cc.test.TestUtil` has helpers for mock servlet requests and responses, temporary folders, symbolic links and loading the unit conversions that traffic controls need.
 
 ### Filtering Traffic Controls
 

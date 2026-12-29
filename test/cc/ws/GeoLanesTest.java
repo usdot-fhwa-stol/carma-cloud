@@ -1,8 +1,10 @@
 package cc.ws;
 
-import cc.test.Check;
+import cc.test.TestUtil;
 import java.nio.file.Path;
 import javax.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
 /**
@@ -14,55 +16,51 @@ public final class GeoLanesTest
 	private static final String ID = "/fe2d51d4/1ee221e4/11622958/2c49f584";
 
 
-	private GeoLanesTest()
-	{
-	}
-
-
-	public static void run()
+	@Test
+	void lanePaths()
 		throws Exception
 	{
-		Path oTmp = Check.tempDir("geolanestest");
+		Path oTmp = TestUtil.tempDir("geolanestest");
 		try
 		{
 			GeoLanes oGeoLanes = new GeoLanes();
 			oGeoLanes.m_sBaseDir = oTmp.resolve("geolanes").toString() + "/";
-			Check.write(oTmp.resolve("geolanes" + ID), "{\"lanes\":1}");
-			Check.write(oTmp.resolve("secret.txt"), "secret");
+			TestUtil.write(oTmp.resolve("geolanes" + ID), "{\"lanes\":1}");
+			TestUtil.write(oTmp.resolve("secret.txt"), "secret");
 
-			Check.Response oRes = get(oGeoLanes, "/api/geolanes" + ID);
-			Check.that("valid id returns 200 with the lanes", oRes.m_nStatus == HttpServletResponse.SC_OK && oRes.body().equals("{\"lanes\":1}"));
+			TestUtil.Response oRes = get(oGeoLanes, "/api/geolanes" + ID);
+			assertTrue(oRes.m_nStatus == HttpServletResponse.SC_OK && oRes.body().equals("{\"lanes\":1}"), "valid id returns 200 with the lanes");
 			oRes = get(oGeoLanes, "/api/geolanes/00000000/00000000/00000000/00000000");
-			Check.that("valid id without a file returns 200 with no body (as before)", oRes.m_nStatus == HttpServletResponse.SC_OK && oRes.body().isEmpty());
+			assertTrue(oRes.m_nStatus == HttpServletResponse.SC_OK && oRes.body().isEmpty(), "valid id without a file returns 200 with no body (as before)");
 
 			for (String sUri : new String[]{"/api/geolanes/a/../../../secret.txt", "/api/geolanes/a/b/c/../../../../secret.txt",
 				"/api/geolanes" + ID.toUpperCase(), "/api/geolanes/fe2d51d4/1ee221e4/11622958/2c49f58g", "/x"})
 			{
 				oRes = get(oGeoLanes, sUri);
-				Check.that(sUri + " returns 400", oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && oRes.body().isEmpty());
+				assertTrue(oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && oRes.body().isEmpty(), sUri + " returns 400");
 			}
 
-			Path oOutside = Check.write(oTmp.resolve("outside/11622958/2c49f584"), "secret").getParent().getParent();
-			if (Check.symlink(oTmp.resolve("geolanes/abcdef01/1ee221e4"), oOutside))
+			Path oOutside = TestUtil.write(oTmp.resolve("outside/11622958/2c49f584"), "secret").getParent().getParent();
+			if (TestUtil.symlink(oTmp.resolve("geolanes/abcdef01/1ee221e4"), oOutside))
 			{
 				oRes = get(oGeoLanes, "/api/geolanes/abcdef01/1ee221e4/11622958/2c49f584");
-				Check.that("id whose folder is linked outside returns 400 without contents", oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && oRes.body().isEmpty());
+				assertTrue(oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && oRes.body().isEmpty(), "id whose folder is linked outside returns 400 without contents");
 			}
 			else
-				Check.skip("id whose folder is linked outside returns 400", "this system cannot create symbolic links");
+				TestUtil.skip("this system cannot create symbolic links");
 		}
 		finally
 		{
-			Check.deleteTree(oTmp);
+			TestUtil.deleteTree(oTmp);
 		}
 	}
 
 
-	private static Check.Response get(GeoLanes oGeoLanes, String sUri)
+	private static TestUtil.Response get(GeoLanes oGeoLanes, String sUri)
 		throws Exception
 	{
-		Check.Response oRes = new Check.Response();
-		oGeoLanes.doGet(Check.request(sUri), oRes.proxy());
+		TestUtil.Response oRes = new TestUtil.Response();
+		oGeoLanes.doGet(TestUtil.request(sUri), oRes.proxy());
 		return oRes;
 	}
 }

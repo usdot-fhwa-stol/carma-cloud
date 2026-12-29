@@ -5,7 +5,7 @@ import cc.ctrl.TrafCtrl;
 import cc.ctrl.proc.ProcCtrl;
 import cc.geosrv.Mercator;
 import cc.geosrv.xodr.XodrUtil;
-import cc.test.Check;
+import cc.test.TestUtil;
 import cc.util.Arrays;
 import java.io.DataOutputStream;
 import java.nio.file.Files;
@@ -13,6 +13,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.stream.Stream;
 import javax.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
 /**
@@ -21,6 +28,7 @@ import javax.servlet.http.HttpServletResponse;
  * Checks that none of them can reach a file outside its folder. Requests go
  * through doPost with a logged in session.
  */
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public final class CtrlTilesTest
 {
 	private static final String ID = "/fe2d51d4/1ee221e4/11622958/2c49f584";
@@ -30,73 +38,73 @@ public final class CtrlTilesTest
 	};
 
 
-	private CtrlTilesTest()
+	private static Path g_oTmp;
+	private static String g_sToken;
+
+
+	@BeforeAll
+	static void setUp()
+		throws Exception
 	{
+		TestUtil.initUnits();
+		g_oTmp = TestUtil.tempDir("ctrltilestest");
+		CtrlTiles.g_sCtrlDir = g_oTmp.resolve("traf_ctrls").toString(); // configured without a trailing slash
+		CtrlTiles.g_sLineArcDir = g_oTmp.resolve("linearcs").toString() + "/";
+		CtrlTiles.g_sTdFileFormat = g_oTmp.resolve("td").toString() + "/%d/ctrls_%d_%d_%d.bin";
+		CtrlTiles.g_nZoom = 16;
+		ProcCtrl.setStaticVariables(0.5, CtrlTiles.g_sCtrlDir, CtrlTiles.g_sTdFileFormat, CtrlTiles.g_nZoom);
+		new TimeSource(false); // normally created when the servlets start
+		g_sToken = SessMgr.getSession(TestUtil.request("/api/auth/login"), true).m_sToken;
 	}
 
 
-	public static void run()
-		throws Exception
+	@AfterAll
+	static void tearDown()
 	{
-		Path oTmp = Check.tempDir("ctrltilestest");
-		try
-		{
-			CtrlTiles.g_sCtrlDir = oTmp.resolve("traf_ctrls").toString(); // configured without a trailing slash
-			CtrlTiles.g_sLineArcDir = oTmp.resolve("linearcs").toString() + "/";
-			CtrlTiles.g_sTdFileFormat = oTmp.resolve("td").toString() + "/%d/ctrls_%d_%d_%d.bin";
-			CtrlTiles.g_nZoom = 16;
-			ProcCtrl.setStaticVariables(0.5, CtrlTiles.g_sCtrlDir, CtrlTiles.g_sTdFileFormat, CtrlTiles.g_nZoom);
-			new TimeSource(false); // normally created when the servlets start
-			String sToken = SessMgr.getSession(Check.request("/api/auth/login"), true).m_sToken;
-
-			idEndpoints(oTmp, sToken);
-			controlWrites(oTmp, sToken);
-			split(oTmp, sToken);
-		}
-		finally
-		{
-			Check.deleteTree(oTmp);
-		}
+		if (g_oTmp != null)
+			TestUtil.deleteTree(g_oTmp);
 	}
 
 
-	private static void idEndpoints(Path oTmp, String sToken)
+	@Test
+	@Order(1)
+	void idEndpoints()
 		throws Exception
 	{
-		Path oOutside = Check.write(oTmp.resolve("outside/1ee221e4/11622958/2c49f584.bin"), "not a control");
-		boolean bLinked = Check.symlink(oTmp.resolve("traf_ctrls/fe2d51d4"), oOutside.getParent().getParent().getParent());
-		String sExpected = oTmp.resolve("traf_ctrls/fe2d51d4/1ee221e4/11622958/2c49f584.bin").toString();
+		Path oOutside = TestUtil.write(g_oTmp.resolve("outside/1ee221e4/11622958/2c49f584.bin"), "not a control");
+		boolean bLinked = TestUtil.symlink(g_oTmp.resolve("traf_ctrls/fe2d51d4"), oOutside.getParent().getParent().getParent());
+		String sExpected = g_oTmp.resolve("traf_ctrls/fe2d51d4/1ee221e4/11622958/2c49f584.bin").toString();
 		for (String sMethod : new String[]{"add", "saveEdit", "delete"})
 		{
-			Check.Response oRes = post(sMethod, null, ID);
-			Check.that(sMethod + ": no token returns 401", oRes.m_nStatus == HttpServletResponse.SC_UNAUTHORIZED);
+			TestUtil.Response oRes = post(sMethod, null, ID);
+			assertTrue(oRes.m_nStatus == HttpServletResponse.SC_UNAUTHORIZED, sMethod + ": no token returns 401");
 
 			for (String sId : BAD_IDS)
 			{
-				Check.Response oBad = new Check.Response();
-				String sErr = Check.captureErr(() -> post(sMethod, sToken, sId, oBad));
-				Check.that(sMethod + ": id=" + sId + " returns 400 before any file is opened", oBad.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && sErr.isEmpty());
+				TestUtil.Response oBad = new TestUtil.Response();
+				String sErr = TestUtil.captureErr(() -> post(sMethod, g_sToken, sId, oBad));
+				assertTrue(oBad.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && sErr.isEmpty(), sMethod + ": id=" + sId + " returns 400 before any file is opened");
 			}
 
 			if (bLinked)
 			{
-				Check.Response oLinked = new Check.Response();
-				String sErr = Check.captureErr(() -> post(sMethod, sToken, ID, oLinked));
-				Check.that(sMethod + ": id whose folder is linked outside returns 400 before any file is opened", oLinked.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && sErr.isEmpty());
+				TestUtil.Response oLinked = new TestUtil.Response();
+				String sErr = TestUtil.captureErr(() -> post(sMethod, g_sToken, ID, oLinked));
+				assertTrue(oLinked.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && sErr.isEmpty(), sMethod + ": id whose folder is linked outside returns 400 before any file is opened");
 			}
 			else
-				Check.skip(sMethod + ": id whose folder is linked outside returns 400", "this system cannot create symbolic links");
+				TestUtil.skip("this system cannot create symbolic links");
 		}
 		if (bLinked)
-			Files.delete(oTmp.resolve("traf_ctrls/fe2d51d4"));
+			Files.delete(g_oTmp.resolve("traf_ctrls/fe2d51d4"));
 
 		// a valid id passes the checks and reads its file inside the control folder;
 		// no control exists here, so reading fails and the endpoint answers 400 as before
 		for (String sMethod : new String[]{"add", "saveEdit", "delete"})
 		{
-			Check.Response oRes = new Check.Response();
-			String sErr = Check.captureErr(() -> post(sMethod, sToken, ID, oRes));
-			Check.that(sMethod + ": valid id opens " + sExpected, sErr.contains("NoSuchFileException: " + sExpected));
+			TestUtil.Response oRes = new TestUtil.Response();
+			String sErr = TestUtil.captureErr(() -> post(sMethod, g_sToken, ID, oRes));
+			assertTrue(sErr.contains("NoSuchFileException: " + sExpected), sMethod + ": valid id opens " + sExpected);
 		}
 	}
 
@@ -105,7 +113,9 @@ public final class CtrlTilesTest
 	 * TrafCtrl.write writes a .bin and a .json file. Neither may be written
 	 * when either would end up outside the control folder.
 	 */
-	private static void controlWrites(Path oTmp, String sToken)
+	@Test
+	@Order(2)
+	void controlWrites()
 		throws Exception
 	{
 		ArrayList<Integer> nVtypes = new ArrayList();
@@ -113,15 +123,15 @@ public final class CtrlTilesTest
 		TrafCtrl oCtrl = new TrafCtrl("maxspeed", 25, nVtypes, 0, 0, lane().m_dLineArcs, "before", false, ProcCtrl.CC);
 		oCtrl.write(ProcCtrl.g_sTrafCtrlDir, ProcCtrl.g_dExplodeStep, ProcCtrl.g_nDefaultZoom, ProcCtrl.CC);
 		String sId = TrafCtrl.getId(oCtrl.m_yId);
-		Path oBin = oTmp.resolve("traf_ctrls" + sId + ".bin");
-		Path oJson = oTmp.resolve("traf_ctrls" + sId + ".bin.json"); // existing name, read by FilterControls
-		Check.that("write: creates the .bin and .bin.json files inside the control folder", Files.isRegularFile(oBin) && Files.isRegularFile(oJson));
+		Path oBin = g_oTmp.resolve("traf_ctrls" + sId + ".bin");
+		Path oJson = g_oTmp.resolve("traf_ctrls" + sId + ".bin.json"); // existing name, read by FilterControls
+		assertTrue(Files.isRegularFile(oBin) && Files.isRegularFile(oJson), "write: creates the .bin and .bin.json files inside the control folder");
 
-		Path oVictim = Check.write(oTmp.resolve("outside/victim.json"), "untouched");
+		Path oVictim = TestUtil.write(g_oTmp.resolve("outside/victim.json"), "untouched");
 		Files.delete(oJson);
-		if (!Check.symlink(oJson, oVictim))
+		if (!TestUtil.symlink(oJson, oVictim))
 		{
-			Check.skip("write: linked output files", "this system cannot create symbolic links");
+			TestUtil.skip("this system cannot create symbolic links");
 			return;
 		}
 		byte[] yBin = Files.readAllBytes(oBin);
@@ -135,79 +145,80 @@ public final class CtrlTilesTest
 		{
 			bRefused = true;
 		}
-		Check.that("write: refused when the .bin.json file is a link outside", bRefused);
-		Check.that("write: the file outside is not changed", "untouched".equals(new String(Files.readAllBytes(oVictim), "UTF-8")));
-		Check.that("write: the .bin file is not written either", java.util.Arrays.equals(yBin, Files.readAllBytes(oBin)));
+		assertTrue(bRefused, "write: refused when the .bin.json file is a link outside");
+		assertTrue("untouched".equals(new String(Files.readAllBytes(oVictim), "UTF-8")), "write: the file outside is not changed");
+		assertTrue(java.util.Arrays.equals(yBin, Files.readAllBytes(oBin)), "write: the .bin file is not written either");
 
 		// saveEdit with only a new label rewrites the same control files
-		Check.Response oRes = new Check.Response();
-		String sErr = Check.captureErr(() -> new CtrlTiles().doPost(Check.request("/api/ctrl/saveEdit", "token", sToken, "id", sId,
+		TestUtil.Response oRes = new TestUtil.Response();
+		String sErr = TestUtil.captureErr(() -> new CtrlTiles().doPost(TestUtil.request("/api/ctrl/saveEdit", "token", g_sToken, "id", sId,
 			"type", "12", "vtypes[]", "0", "value1", "25", "label", "after"), oRes.proxy()));
-		Check.that("saveEdit: label-only edit with the .bin.json file linked outside returns 400", oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && sErr.contains("Control file is outside"));
-		Check.that("saveEdit: the file outside is not changed", "untouched".equals(new String(Files.readAllBytes(oVictim), "UTF-8")));
-		Check.that("saveEdit: the .bin file is not changed", java.util.Arrays.equals(yBin, Files.readAllBytes(oBin)));
+		assertTrue(oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && sErr.contains("Control file is outside"), "saveEdit: label-only edit with the .bin.json file linked outside returns 400");
+		assertTrue("untouched".equals(new String(Files.readAllBytes(oVictim), "UTF-8")), "saveEdit: the file outside is not changed");
+		assertTrue(java.util.Arrays.equals(yBin, Files.readAllBytes(oBin)), "saveEdit: the .bin file is not changed");
 
 		// with the link removed, the same label-only edit succeeds
 		Files.delete(oJson);
 		Files.write(oJson, new byte[0]);
-		Check.Response oOk = new Check.Response();
-		Check.captureErr(() -> new CtrlTiles().doPost(Check.request("/api/ctrl/saveEdit", "token", sToken, "id", sId,
+		TestUtil.Response oOk = new TestUtil.Response();
+		TestUtil.captureErr(() -> new CtrlTiles().doPost(TestUtil.request("/api/ctrl/saveEdit", "token", g_sToken, "id", sId,
 			"type", "12", "vtypes[]", "0", "value1", "25", "label", "after"), oOk.proxy()));
-		Check.that("saveEdit: label-only edit without links returns 200 and writes the label", oOk.m_nStatus == HttpServletResponse.SC_OK
-			&& new String(Files.readAllBytes(oJson), "UTF-8").contains("after"));
+		assertTrue(oOk.m_nStatus == HttpServletResponse.SC_OK
+			&& new String(Files.readAllBytes(oJson), "UTF-8").contains("after"), "saveEdit: label-only edit without links returns 200 and writes the label");
 	}
 
 
-	private static void split(Path oTmp, String sToken)
+	@Test
+	@Order(3)
+	void split()
 		throws Exception
 	{
 		String sDir = CtrlTiles.g_sLineArcDir;
-		Path oSecret = Check.write(oTmp.resolve("outside/secret.bin"), "secret");
+		Path oSecret = TestUtil.write(g_oTmp.resolve("outside/secret.bin"), "secret");
 		for (String sCla : new String[]{"/etc/passwd", oSecret.toString(), sDir + "direction/../../outside/secret.bin", "../outside/secret.bin", sDir, "", null})
 		{
-			Check.Response oRes = postSplit(sToken, sCla);
-			Check.that("split: clafile=" + sCla + " returns 400", oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST);
+			TestUtil.Response oRes = postSplit(g_sToken, sCla);
+			assertTrue(oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "split: clafile=" + sCla + " returns 400");
 		}
 
-		Check.Response oRes = postSplit(sToken, sDir + "direction/missing.bin");
-		Check.that("split: missing file inside the folder returns 200 and does nothing (as before)", oRes.m_nStatus == HttpServletResponse.SC_OK);
+		TestUtil.Response oRes = postSplit(g_sToken, sDir + "direction/missing.bin");
+		assertTrue(oRes.m_nStatus == HttpServletResponse.SC_OK, "split: missing file inside the folder returns 200 and does nothing (as before)");
 
 		// a valid line arc file with one lane, and its pavement file: both pass
 		// the checks and the lane is split into new controls
-		writeLane(oTmp.resolve("linearcs/direction/road.bin"));
-		writeLane(oTmp.resolve("linearcs/pavement/road.bin.pvmt"));
-		long lCtrlsBefore = countFiles(oTmp.resolve("traf_ctrls"));
-		oRes = postSplit(sToken, sDir + "direction/road.bin");
-		long lCtrlsAfter = countFiles(oTmp.resolve("traf_ctrls"));
-		Check.that("split: valid files return 200 and create controls (" + (lCtrlsAfter - lCtrlsBefore) + " files)",
-			oRes.m_nStatus == HttpServletResponse.SC_OK && lCtrlsAfter > lCtrlsBefore);
+		writeLane(g_oTmp.resolve("linearcs/direction/road.bin"));
+		writeLane(g_oTmp.resolve("linearcs/pavement/road.bin.pvmt"));
+		long lCtrlsBefore = countFiles(g_oTmp.resolve("traf_ctrls"));
+		oRes = postSplit(g_sToken, sDir + "direction/road.bin");
+		long lCtrlsAfter = countFiles(g_oTmp.resolve("traf_ctrls"));
+		assertTrue(oRes.m_nStatus == HttpServletResponse.SC_OK && lCtrlsAfter > lCtrlsBefore, "split: valid files return 200 and create controls (" + (lCtrlsAfter - lCtrlsBefore) + " files)");
 
 		// the configured line arc folder can itself be a link
-		Path oLinkedDir = oTmp.resolve("linked-linearcs");
-		if (Check.symlink(oLinkedDir, oTmp.resolve("linearcs")))
+		Path oLinkedDir = g_oTmp.resolve("linked-linearcs");
+		if (TestUtil.symlink(oLinkedDir, g_oTmp.resolve("linearcs")))
 		{
 			CtrlTiles.g_sLineArcDir = oLinkedDir.toString() + "/";
-			oRes = postSplit(sToken, CtrlTiles.g_sLineArcDir + "direction/road.bin");
-			Check.that("split: valid files under a linked line arc folder return 200", oRes.m_nStatus == HttpServletResponse.SC_OK);
-			oRes = postSplit(sToken, CtrlTiles.g_sLineArcDir + "direction/../../outside/secret.bin");
-			Check.that("split: traversal under a linked line arc folder returns 400", oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST);
+			oRes = postSplit(g_sToken, CtrlTiles.g_sLineArcDir + "direction/road.bin");
+			assertTrue(oRes.m_nStatus == HttpServletResponse.SC_OK, "split: valid files under a linked line arc folder return 200");
+			oRes = postSplit(g_sToken, CtrlTiles.g_sLineArcDir + "direction/../../outside/secret.bin");
+			assertTrue(oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "split: traversal under a linked line arc folder returns 400");
 			CtrlTiles.g_sLineArcDir = sDir;
 		}
 		else
-			Check.skip("split: linked line arc folder", "this system cannot create symbolic links");
+			TestUtil.skip("this system cannot create symbolic links");
 
-		if (!Check.symlink(oTmp.resolve("linearcs/direction/link.bin"), oSecret))
+		if (!TestUtil.symlink(g_oTmp.resolve("linearcs/direction/link.bin"), oSecret))
 		{
-			Check.skip("split: linked files", "this system cannot create symbolic links");
+			TestUtil.skip("this system cannot create symbolic links");
 			return;
 		}
-		oRes = postSplit(sToken, sDir + "direction/link.bin");
-		Check.that("split: clafile linked to a file outside returns 400", oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST);
+		oRes = postSplit(g_sToken, sDir + "direction/link.bin");
+		assertTrue(oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "split: clafile linked to a file outside returns 400");
 
-		Check.deleteTree(oTmp.resolve("linearcs/pavement"));
-		Check.symlink(oTmp.resolve("linearcs/pavement"), oTmp.resolve("outside"));
-		oRes = postSplit(sToken, sDir + "direction/road.bin");
-		Check.that("split: pavement folder linked outside returns 400", oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST);
+		TestUtil.deleteTree(g_oTmp.resolve("linearcs/pavement"));
+		TestUtil.symlink(g_oTmp.resolve("linearcs/pavement"), g_oTmp.resolve("outside"));
+		oRes = postSplit(g_sToken, sDir + "direction/road.bin");
+		assertTrue(oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "split: pavement folder linked outside returns 400");
 	}
 
 
@@ -255,28 +266,28 @@ public final class CtrlTilesTest
 	}
 
 
-	private static Check.Response post(String sMethod, String sToken, String sId)
+	private static TestUtil.Response post(String sMethod, String sToken, String sId)
 		throws Exception
 	{
-		Check.Response oRes = new Check.Response();
+		TestUtil.Response oRes = new TestUtil.Response();
 		post(sMethod, sToken, sId, oRes);
 		return oRes;
 	}
 
 
-	private static void post(String sMethod, String sToken, String sId, Check.Response oRes)
+	private static void post(String sMethod, String sToken, String sId, TestUtil.Response oRes)
 		throws Exception
 	{
-		new CtrlTiles().doPost(Check.request("/api/ctrl/" + sMethod, "token", sToken, "id", sId,
+		new CtrlTiles().doPost(TestUtil.request("/api/ctrl/" + sMethod, "token", sToken, "id", sId,
 			"type", "12", "vtypes[]", "0", "value", "30", "s", "0", "e", "1"), oRes.proxy());
 	}
 
 
-	private static Check.Response postSplit(String sToken, String sLineArcFile)
+	private static TestUtil.Response postSplit(String sToken, String sLineArcFile)
 		throws Exception
 	{
-		Check.Response oRes = new Check.Response();
-		new CtrlTiles().doPost(Check.request("/api/ctrl/split", "token", sToken, "clafile", sLineArcFile), oRes.proxy());
+		TestUtil.Response oRes = new TestUtil.Response();
+		new CtrlTiles().doPost(TestUtil.request("/api/ctrl/split", "token", sToken, "clafile", sLineArcFile), oRes.proxy());
 		return oRes;
 	}
 }

@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
@@ -20,59 +19,51 @@ import javax.servlet.ServletOutputStream;
 import javax.servlet.WriteListener;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 
 
 /**
- * Small helpers for the regression tests: result counting, mock servlet
- * requests and responses, temporary folders and symbolic links. The tests use
- * no test framework so they build with the same jars as the application.
+ * Helpers for the JUnit regression tests: unit conversions, mock servlet
+ * requests and responses, temporary folders and symbolic links.
  */
-public final class Check
+public final class TestUtil
 {
-	static int g_nPass = 0;
-	static int g_nFail = 0;
-	static int g_nSkip = 0;
-	static final ArrayList<String> FAILURES = new ArrayList();
+	private static boolean g_bUnits = false;
 
 
-	private Check()
+	private TestUtil()
 	{
 	}
 
 
 	/**
-	 * Records one check.
+	 * Loads the unit conversions that traffic controls need, once. The file
+	 * is osmbin/units.csv, or the cc.test.units system property, which
+	 * scripts/run_tests.sh sets.
+	 */
+	public static synchronized void initUnits()
+	{
+		if (!g_bUnits)
+		{
+			cc.util.Units.getInstance().init(System.getProperty("cc.test.units", "osmbin/units.csv"));
+			g_bUnits = true;
+		}
+	}
+
+
+	/**
+	 * Stops a test that cannot run on this machine. On Windows the test is
+	 * reported as skipped. On Linux, where the tests run in CI, it fails, so
+	 * a check that did not run cannot be missed.
 	 *
-	 * @param sName what is checked
-	 * @param bOk true if the check passed
+	 * @param sReason why the test cannot run
 	 */
-	public static void that(String sName, boolean bOk)
+	public static void skip(String sReason)
 	{
-		System.out.println((bOk ? "  PASS " : "  FAIL ") + sName);
-		if (bOk)
-			++g_nPass;
-		else
-		{
-			++g_nFail;
-			FAILURES.add(sName);
-		}
-	}
-
-
-	/**
-	 * Records a check that could not run on this machine. On Linux, where the
-	 * tests run in CI, a skipped check counts as a failure so it cannot be
-	 * missed.
-	 */
-	public static void skip(String sName, String sReason)
-	{
-		if (!System.getProperty("os.name").startsWith("Windows"))
-		{
-			that(sName + " (could not run: " + sReason + ")", false);
-			return;
-		}
-		System.out.println("  SKIP " + sName + " (" + sReason + ")");
-		++g_nSkip;
+		if (System.getProperty("os.name").startsWith("Windows"))
+			Assumptions.abort(sReason);
+		Assertions.fail("could not run: " + sReason);
 	}
 
 
@@ -147,7 +138,7 @@ public final class Check
 			if (sParams[nIndex + 1] != null)
 				oParams.put(sParams[nIndex], sParams[nIndex + 1]);
 		}
-		return (HttpServletRequest)Proxy.newProxyInstance(Check.class.getClassLoader(), new Class[]{HttpServletRequest.class}, (oProxy, oMethod, oArgs) ->
+		return (HttpServletRequest)Proxy.newProxyInstance(TestUtil.class.getClassLoader(), new Class[]{HttpServletRequest.class}, (oProxy, oMethod, oArgs) ->
 		{
 			switch (oMethod.getName())
 			{
@@ -177,7 +168,7 @@ public final class Check
 
 		public HttpServletResponse proxy()
 		{
-			return (HttpServletResponse)Proxy.newProxyInstance(Check.class.getClassLoader(), new Class[]{HttpServletResponse.class}, (oProxy, oMethod, oArgs) ->
+			return (HttpServletResponse)Proxy.newProxyInstance(TestUtil.class.getClassLoader(), new Class[]{HttpServletResponse.class}, (oProxy, oMethod, oArgs) ->
 			{
 				switch (oMethod.getName())
 				{
