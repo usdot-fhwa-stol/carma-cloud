@@ -30,10 +30,10 @@ The image has no built-in login. The admin user is created each time the contain
 
 The password must be at least 12 characters, must not be the same as the username, and must not be the old default password. `cc.ws.UserMgr` checks these rules for every user it creates, including users added later. Passing the password itself in an environment variable is not supported, because environment variables can be read with `docker inspect`.
 
-With docker compose, write the password to `carma-cloud-config/cc_admin_password` (ignored by git), or point `CC_ADMIN_SECRET_FILE` at another file. It is mounted as the `cc_admin_password` secret:
+With docker compose, write the password to `secrets/cc_admin_password` (the `secrets` folder is ignored by git), or point `CC_ADMIN_SECRET_FILE` at another file. It is mounted as the `cc_admin_password` secret:
 
 ```
-(umask 077; read -s -p "CARMA Cloud admin password: " PW && echo && printf '%s' "$PW" > carma-cloud-config/cc_admin_password)
+(umask 077; read -s -p "CARMA Cloud admin password: " PW && echo && printf '%s' "$PW" > secrets/cc_admin_password)
 docker compose up -d
 ```
 

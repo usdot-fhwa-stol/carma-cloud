@@ -1,0 +1,2 @@
+# deployment secrets, such as the admin password file
+secrets/

@@ -39,7 +39,7 @@ volumes:
   mqtt-datavolume:
 secrets:
   cc_admin_password:
-    file: ${CC_ADMIN_SECRET_FILE:-./carma-cloud-config/cc_admin_password}
+    file: ${CC_ADMIN_SECRET_FILE:-./secrets/cc_admin_password}
   mqtt_passwd:
     file: ${MQTT_PASSWORD_FILE:-./mosquitto/config/mqtt_passwd}
 

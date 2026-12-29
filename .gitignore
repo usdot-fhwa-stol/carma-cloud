@@ -29,7 +29,9 @@
 # CARMA Cloud Specific
 ######################
 carmacloudvol/
-carma-cloud-config/cc_admin_password
+# deployment secrets, such as the admin password file
+secrets/*
+!secrets/README.md
 
 # Environment Secrets, SSL/TLS
 ##############################
