@@ -26,12 +26,12 @@ public class BSMRequestParser extends DefaultHandler2 {
 
 	@Override
 	public void characters(char[] cBuf, int nPos, int nLen) {
-		m_sbuf.setLength(0);
-		m_sbuf.append(cBuf, nPos, nLen);
+		m_sbuf.append(cBuf, nPos, nLen); // SAX can deliver the text of one element in several calls
 	}
 
 	@Override
 	public void startElement(String sUri, String sLocalName, String sQname, Attributes iAtt) {
+		m_sbuf.setLength(0); // collect only the text of this element
 		switch (sQname.toLowerCase()) {
 		case "bsmrequest":
 			break;

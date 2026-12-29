@@ -30,6 +30,7 @@ public class TcmReqParser2 extends TcmReqParser
 		String sQname, Attributes iAtt)
 	   throws SAXException
 	{
+		m_sBuf.setLength(0); // collect only the text of this element
 		switch (sQname)
 		{
 			case "TrafficControlRequest":

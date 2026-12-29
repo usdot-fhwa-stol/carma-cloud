@@ -86,8 +86,7 @@ public class RsmParser extends DefaultHandler2
 	@Override
 	public void characters(char[] cBuf, int nPos, int nLen)
 	{
-		m_sBuf.setLength(0);
-		m_sBuf.append(cBuf, nPos, nLen);
+		m_sBuf.append(cBuf, nPos, nLen); // SAX can deliver the text of one element in several calls
 	}
 	
 	@Override
@@ -95,6 +94,7 @@ public class RsmParser extends DefaultHandler2
 		String sQname, Attributes iAtt)
 	   throws SAXException
 	{
+		m_sBuf.setLength(0); // collect only the text of this element
 		if (sQname.compareTo("commonContainer") == 0)
 		{
 			m_bCommonContainer = true;
