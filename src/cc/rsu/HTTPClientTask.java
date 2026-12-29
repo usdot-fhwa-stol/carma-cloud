@@ -1,11 +1,9 @@
 package cc.rsu;
 
-import java.io.BufferedWriter;
+import cc.util.HttpPost;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
-import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
-import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.Callable;
 
@@ -17,6 +15,10 @@ import org.apache.logging.log4j.Logger;
  */
 public class HTTPClientTask implements Callable<Void> {
 	private static final Logger LOGGER = LogManager.getLogger(HTTPClientTask.class);
+	private static final int CONNECT_TIMEOUT_MS = 1000;
+	// V2X Hub runs on the same host and the body is small, so a send that takes
+	// longer has stalled and would hold a thread of the RSUServlet pool
+	private static final int SEND_DEADLINE_MS = 5000;
 	private List<RSUBoundingbox> identifiedRSUs;
 	private BSMRequest bsmReq;
 
@@ -31,24 +33,14 @@ public class HTTPClientTask implements Callable<Void> {
 	@Override
 	public Void call() throws Exception {
 		for (RSUBoundingbox identifiedRSU : identifiedRSUs) {
-			HttpURLConnection oHttpClient;
+			int port = identifiedRSU.getCenterLoc().v2xhub_port;
 			try {
-				URL url = new URL(
-						String.format("http://localhost:%d/bsmforward", identifiedRSU.getCenterLoc().v2xhub_port));
-				LOGGER.info("Trying to send BSM Hex to V2xHub with port: " + identifiedRSU.getCenterLoc().v2xhub_port);
-				oHttpClient = (HttpURLConnection) url.openConnection();
-				oHttpClient.setFixedLengthStreamingMode(bsmReq.getId().length()); // Id is BSM hex
-				oHttpClient.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-				oHttpClient.setDoOutput(true);
-				oHttpClient.setRequestMethod("POST");
-				oHttpClient.setConnectTimeout(1000);
-				oHttpClient.connect(); // send post request
-				try (BufferedWriter oOut = new BufferedWriter(new OutputStreamWriter(oHttpClient.getOutputStream()))) {
-					oOut.append(bsmReq.getId());
-				}
-				oHttpClient.disconnect();
+				LOGGER.info("Trying to send BSM Hex to V2xHub with port: " + port);
+				// Id is BSM hex
+				HttpPost.send(String.format("http://localhost:%d/bsmforward", port),
+						bsmReq.getId().getBytes(StandardCharsets.US_ASCII), null, CONNECT_TIMEOUT_MS, SEND_DEADLINE_MS);
 				LOGGER.info("FER-15: Successfully sent BSM Hex: " + bsmReq.getId() + " to V2xHub port: "
-						+ identifiedRSU.getCenterLoc().v2xhub_port + "!\n");
+						+ port + "!\n");
 			} catch (MalformedURLException e) {
 				LOGGER.error("ERROR sending BSM Hex due to malformated URL!");
 			} catch (IOException e) {
