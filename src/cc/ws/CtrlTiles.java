@@ -66,6 +66,7 @@ public class CtrlTiles extends HttpServlet
 	static int g_nZoom;
 	static String g_sTdFileFormat;
 	static String g_sCtrlDir;
+	static String g_sLineArcDir;
 	int[] m_nZoomFilter = new int[]
 	{
 		18, //{"signal"}, 
@@ -104,6 +105,7 @@ public class CtrlTiles extends HttpServlet
 			Units.getInstance().init(oConfig.getInitParameter("units"));
 			String sXodrDir = oConfig.getInitParameter("xodrdir");
 			String sLineArcBaseDir = oConfig.getInitParameter("linearcdir");
+			g_sLineArcDir = sLineArcBaseDir;
 			String sTrackFile = oConfig.getInitParameter("trackfile");
 			g_sCtrlDir = oConfig.getInitParameter("ctrldir");
 			double dExplodeStep = Double.parseDouble(oConfig.getInitParameter("explodestep"));
@@ -494,12 +496,17 @@ public class CtrlTiles extends HttpServlet
 				}
 			}
 
-			String sId = oReq.getParameter("id");
+			// the id becomes part of a file path, which must stay inside the control directory
+			Path oFile = TrafCtrl.getIdFile(g_sCtrlDir, oReq.getParameter("id"), ".bin");
+			if (oFile == null)
+			{
+				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
+				return;
+			}
 			int nStartIndex = Integer.parseInt(oReq.getParameter("s")) * 4 + 1; // add one since we use the growable arrays with the insertion index at position 0
 			int nEndIndex = Integer.parseInt(oReq.getParameter("e")) * 4 + 1;
-			String sFile = g_sCtrlDir + sId + ".bin";
 			TrafCtrl oOriginalCtrl;
-			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(Paths.get(sFile)))))
+			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(oFile))))
 			{
 				oOriginalCtrl = new TrafCtrl(oIn, true, true);
 			}
@@ -537,6 +544,11 @@ public class CtrlTiles extends HttpServlet
 		try
 		{
 			String sId = oReq.getParameter("id");
+			if (!TrafCtrl.isValidId(sId)) // the id becomes part of a file path
+			{
+				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
+				return;
+			}
 			if (!ProcCtrl.deleteControl(sId))
 				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
 			
@@ -592,10 +604,15 @@ public class CtrlTiles extends HttpServlet
 					nControlValue = Integer.parseInt(sVal);
 			}
 
-			String sId = oReq.getParameter("id");
-			String sFile = g_sCtrlDir + sId + ".bin";
+			// the id becomes part of a file path, which must stay inside the control directory
+			Path oFile = TrafCtrl.getIdFile(g_sCtrlDir, oReq.getParameter("id"), ".bin");
+			if (oFile == null)
+			{
+				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
+				return;
+			}
 			TrafCtrl oOriginalCtrl;
-			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(Paths.get(sFile)))))
+			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(oFile))))
 			{
 				oOriginalCtrl = new TrafCtrl(oIn, true, true);
 			}
@@ -678,11 +695,23 @@ public class CtrlTiles extends HttpServlet
 	{
 		try
 		{
+			// clafile is a full path; it and the pavement file derived from it
+			// must stay inside the line arc directory. Both are derived from the
+			// request value and checked separately against the configured
+			// directory, which can itself be a symbolic link.
 			String sLineArcFile = oReq.getParameter("clafile");
 			if (sLineArcFile == null)
+			{
+				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
 				return;
-			String sPvmtFile = sLineArcFile.replace("/direction", "/pavement") + ".pvmt";
-			Path oPath = Paths.get(sLineArcFile);
+			}
+			Path oPath = FileUtil.resolveUnder(g_sLineArcDir, sLineArcFile);
+			Path oPvmtPath = FileUtil.resolveUnder(g_sLineArcDir, sLineArcFile.replace("/direction", "/pavement") + ".pvmt");
+			if (oPath == null || oPvmtPath == null)
+			{
+				oRes.sendError(HttpServletResponse.SC_BAD_REQUEST);
+				return;
+			}
 			if (!Files.exists(oPath))
 				return;
 			ArrayList<CtrlLineArcs> oClas = new ArrayList();
@@ -911,7 +940,7 @@ public class CtrlTiles extends HttpServlet
 			ProcLatPerm.renderTiledData(oCtrls, nTiles, nColors);
 			
 			ArrayList<CtrlLineArcs> oPvmt = new ArrayList();
-			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(Files.newInputStream(Paths.get(sPvmtFile)))))
+			try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(Files.newInputStream(oPvmtPath))))
 			{
 				while (oIn.available() > 0)
 				{

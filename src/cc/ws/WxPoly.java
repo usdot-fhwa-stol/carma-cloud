@@ -18,6 +18,7 @@ import cc.util.MathUtil;
 import cc.util.Units;
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -40,21 +41,25 @@ public class WxPoly extends HttpServlet
 	
 	@Override
 	protected void doPost(HttpServletRequest oRequest, HttpServletResponse oResponse)
-	   throws ServletException
+	   throws ServletException, IOException
 	{
+		if (SessMgr.getSession(oRequest) == null) // only logged in users can create controls
+		{
+			oResponse.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+			return;
+		}
+		// bounding box as "minLon,minLat,maxLon,maxLat" (bottom left, then top right corner)
+		String sLatLonId = oRequest.getParameter("bbox");
+		if (!isValidBoundingBox(sLatLonId))
+		{
+			oResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
+			return;
+		}
 		try
 		{
 			long lNow = System.currentTimeMillis();
-			StringBuilder sBuf = new StringBuilder();
-			try (BufferedInputStream oIn = new BufferedInputStream(oRequest.getInputStream()))
-			{
-				int nByte;
-				while ((nByte = oIn.read()) >= 0)
-					sBuf.append((char)nByte);
-			}
 			Units oUnits = Units.getInstance();
 			String[] sUnits = TrafCtrlEnums.UNITS[TrafCtrlEnums.getCtrl("maxspeed")];
-			String sLatLonId = sBuf.toString();
 			if (m_oCurrentIds.containsKey(sLatLonId))
 			{
 				for (byte[] yId : m_oCurrentIds.get(sLatLonId))
@@ -142,6 +147,37 @@ public class WxPoly extends HttpServlet
 	}
 	
 	
+	/**
+	 * Checks that the bounding box has four finite coordinates in the form
+	 * "minLon,minLat,maxLon,maxLat" within valid longitude and latitude ranges.
+	 * The order is not enforced: a box drawn the other way creates no controls, as before.
+	 */
+	static boolean isValidBoundingBox(String sBbox)
+	{
+		if (sBbox == null)
+			return false;
+		String[] sOrds = sBbox.split(",", -1); // -1 keeps trailing empty values, so "1,2,3,4," is rejected
+		if (sOrds.length != 4)
+			return false;
+		double[] dOrds = new double[4];
+		try
+		{
+			for (int nIndex = 0; nIndex < dOrds.length; nIndex++)
+			{
+				dOrds[nIndex] = Double.parseDouble(sOrds[nIndex]);
+				if (!Double.isFinite(dOrds[nIndex]))
+					return false;
+			}
+		}
+		catch (NumberFormatException oEx)
+		{
+			return false;
+		}
+		return Math.abs(dOrds[0]) <= 180 && Math.abs(dOrds[2]) <= 180
+			&& Math.abs(dOrds[1]) <= 90 && Math.abs(dOrds[3]) <= 90;
+	}
+
+
 	private void updateCtrl(byte[] yId, long lNow)
 	{
 	}		

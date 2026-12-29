@@ -411,9 +411,11 @@ public abstract class ProcCtrl
 	public static boolean deleteControl(String sId)
 		throws Exception
 	{
-		String sFile = g_sTrafCtrlDir + sId + ".bin";
+		Path oFile = TrafCtrl.getIdFile(g_sTrafCtrlDir, sId, ".bin"); // the file must stay inside the control directory
+		if (oFile == null)
+			return false;
 		TrafCtrl oOriginalCtrl;
-		try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(Paths.get(sFile)))))
+		try (DataInputStream oIn = new DataInputStream(new BufferedInputStream(FileUtil.newInputStream(oFile))))
 		{
 			oOriginalCtrl = new TrafCtrl(oIn, true, true);
 		}

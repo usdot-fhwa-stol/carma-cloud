@@ -77,9 +77,9 @@ function carmaclEndWx({target, lngLat, point})
 			$.ajax(
 			{
 				url: '/api/wxpoly',
-				data: aRing[3][0].toFixed(7) + ',' + aRing[3][1].toFixed(7)+ ',' + aRing[1][0].toFixed(7) + ',' + aRing[1][1].toFixed(7),
+				data: {'token': sessionStorage.token, 'bbox': aRing[3][0].toFixed(7) + ',' + aRing[3][1].toFixed(7)+ ',' + aRing[1][0].toFixed(7) + ',' + aRing[1][1].toFixed(7)},
 				type: 'POST'
-			}).done(weatherpolySuccess).always(function() 
+			}).done(weatherpolySuccess).fail(weatherpolyFail).always(function()
 			{
 				setTimeout(function() 
 				{
@@ -96,6 +96,18 @@ function weatherpolySuccess(oData, sStatus, oJqXHR)
 {
 	removeCtrlSources();
 	addCtrlSources();
+}
+
+
+function weatherpolyFail(oJqXHR)
+{
+	if (oJqXHR.status === 401) // session expired or missing
+	{
+		alert('Your session has expired. The speed limit was not reduced. Log in and draw the weather area again.');
+		document.location = '/'; // redirect to login
+		return;
+	}
+	alert('Failed to reduce the speed limit for the weather area. Try again later.');
 }
 
 export {carmaclStartWx};

@@ -949,8 +949,13 @@ public class IHP extends HttpServlet
 	private int getFile(HttpServletRequest oReq, JSONObject oResponse)
 		throws Exception
 	{
-		String sFile = oReq.getParameter("file");
-		Path oPath = Paths.get(m_sBaseDir + sFile);
+		// the file must stay inside the IHP log directory
+		Path oPath = FileUtil.resolveUnder(m_sBaseDir, oReq.getParameter("file"));
+		if (oPath == null)
+		{
+			oResponse.put("error", "invalid file");
+			return HttpServletResponse.SC_BAD_REQUEST;
+		}
 		if (!Files.exists(oPath))
 			return HttpServletResponse.SC_NOT_FOUND;
 		

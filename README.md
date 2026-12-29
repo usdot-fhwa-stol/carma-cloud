@@ -148,6 +148,18 @@ Example:
 
 ## Testing Considerations
 
+### Regression Tests
+
+The regression tests in the test folder use JUnit 5. They check how CARMA Cloud handles requests, such as malformed or oversized input, missing fields, login checks, file paths and resource limits. Run them on a machine set up with scripts/install_dependencies.sh, before scripts/build.sh:
+```
+./scripts/run_tests.sh
+```
+The script downloads the JUnit 5 console launcher into test-lib/ the first time and checks its SHA-256 on every run. It then compiles src and test, runs every test class and exits with a non-zero status if a test fails. The Deployment Test workflow runs it on every pull request. Set JAVA_HOME or SERVLET_API_JAR to use a JDK or servlet API other than the ones in /opt.
+
+To add tests, create a class whose name ends in `Test` in the test folder, in the package of the code it tests, and write JUnit 5 `@Test` methods. `cc.test.TestUtil` has helpers for mock servlet requests and responses, temporary folders, symbolic links and loading the unit conversions that traffic controls need.
+
+### Filtering Traffic Controls
+
 Upon startup, CARMA Cloud automatically creates traffic controls for later sending to CARMA platform by reading XML OpenDrive files placed in its XODR work folder, e.g. <tomcat_home>/work/xodr. This can result in thousands of traffic controls that are mostly uninteresting for testing purposes. The cc.util.FilterControls command-line application accepts a list of traffic control identifiers, and creates a much smaller and more manageable subset of traffic controls that can be saved along with their respective testing scenarios.
 
 After CARMA Cloud has been started for the first time in a testing scenario, XODR files will have been processed, and the tester can login to CARMA Cloud to add traffic controls for his testing needs. Executing an ls -lrt in the traffic controls folder, typically <tomcat_home>/work/carmacloud/traf_ctrls, will put the newly created traffic controls at the bottom of the list. The hexadecimal encoded text for the 16-byte traffic control ids to be kept can then be derived from three levels of folder paths and the traffic control filename.
