@@ -5,6 +5,7 @@
  */
 package cc.geosrv.xodr.rdmk;
 
+import cc.util.XmlUtil;
 import cc.ctrl.CtrlLineArcs;
 import cc.geosrv.Proj;
 import cc.geosrv.xodr.XodrUtil;
@@ -21,7 +22,6 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
-import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -301,8 +301,7 @@ public class XodrRoadMarkParser extends DefaultHandler2
 
 		if (Files.exists(oRdMkFile) && Files.isRegularFile(oRdMkFile))
 		   Files.delete(oRdMkFile);
-		XMLReader iXmlReader = SAXParserFactory.newInstance().
-		newSAXParser().getXMLReader();
+		XMLReader iXmlReader = XmlUtil.newXmlReader();
 		iXmlReader.setContentHandler(this);
 		iXmlReader.setProperty("http://xml.org/sax/properties/lexical-handler", this);
 		iXmlReader.parse(new InputSource(new BufferedInputStream(Files.newInputStream(oXodrFile))));

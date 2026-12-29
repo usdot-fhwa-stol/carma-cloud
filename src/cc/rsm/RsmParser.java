@@ -5,6 +5,7 @@
  */
 package cc.rsm;
 
+import cc.util.XmlUtil;
 import cc.ctrl.TrafCtrl;
 import cc.ctrl.TrafCtrlEnums;
 import cc.ctrl.proc.ProcClosed;
@@ -28,7 +29,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.SimpleTimeZone;
 import java.util.TimeZone;
-import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -86,8 +86,7 @@ public class RsmParser extends DefaultHandler2
 	@Override
 	public void characters(char[] cBuf, int nPos, int nLen)
 	{
-		m_sBuf.setLength(0);
-		m_sBuf.append(cBuf, nPos, nLen);
+		m_sBuf.append(cBuf, nPos, nLen); // SAX can deliver the text of one element in several calls
 	}
 	
 	@Override
@@ -95,6 +94,7 @@ public class RsmParser extends DefaultHandler2
 		String sQname, Attributes iAtt)
 	   throws SAXException
 	{
+		m_sBuf.setLength(0); // collect only the text of this element
 		if (sQname.compareTo("commonContainer") == 0)
 		{
 			m_bCommonContainer = true;
@@ -407,8 +407,7 @@ public class RsmParser extends DefaultHandler2
 	public ArrayList<TrafCtrl> parseRequest(InputStream oIn)
 	   throws Exception
 	{
-		XMLReader iXmlReader = SAXParserFactory.newInstance().
-			newSAXParser().getXMLReader();
+		XMLReader iXmlReader = XmlUtil.newXmlReader();
 		iXmlReader.setContentHandler(this);
 		iXmlReader.parse(new InputSource(oIn));
 		

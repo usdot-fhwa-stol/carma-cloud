@@ -1,10 +1,10 @@
 package cc.rsu;
 
+import cc.util.XmlUtil;
 import java.io.IOException;
 import java.io.InputStream;
 
 import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.parsers.SAXParserFactory;
 
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
@@ -26,12 +26,12 @@ public class RSULocationParser extends DefaultHandler2 {
 
 	@Override
 	public void characters(char[] cBuf, int nPos, int nLen) {
-		m_sbuf.setLength(0);
-		m_sbuf.append(cBuf, nPos, nLen);
+		m_sbuf.append(cBuf, nPos, nLen); // SAX can deliver the text of one element in several calls
 	}
 
 	@Override
 	public void startElement(String sUri, String sLocalName, String sQname, Attributes iAtt) {
+		m_sbuf.setLength(0); // collect only the text of this element
 		switch (sQname.toLowerCase()) {
 			case "rsulocationrequest":
 				break;
@@ -73,7 +73,7 @@ public class RSULocationParser extends DefaultHandler2 {
 	public RSULocation parseRequest(InputStream oIn) {
 		try {
 			rsu_loc = new RSULocation();
-			XMLReader iXmlReader = SAXParserFactory.newInstance().newSAXParser().getXMLReader();
+			XMLReader iXmlReader = XmlUtil.newXmlReader();
 			iXmlReader.setContentHandler(this);
 			iXmlReader.parse(new InputSource(oIn));
 			return rsu_loc;

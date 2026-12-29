@@ -5,10 +5,10 @@
  */
 package cc.geosrv.xodr.pvmt;
 
+import cc.util.XmlUtil;
 import cc.ctrl.CtrlLineArcs;
 import java.io.BufferedInputStream;
 import java.util.ArrayList;
-import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -276,8 +276,7 @@ public class XodrPvmtParser extends DefaultHandler2
 		}
 			
 		
-		XMLReader iXmlReader = SAXParserFactory.newInstance().
-		newSAXParser().getXMLReader();
+		XMLReader iXmlReader = XmlUtil.newXmlReader();
 		iXmlReader.setContentHandler(this);
 		iXmlReader.setProperty("http://xml.org/sax/properties/lexical-handler", this);
 		iXmlReader.parse(new InputSource(new BufferedInputStream(Files.newInputStream(oXodrFile))));

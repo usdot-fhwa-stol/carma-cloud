@@ -5,6 +5,7 @@
  */
 package cc.geosrv.xodr;
 
+import cc.util.XmlUtil;
 import java.io.BufferedInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,7 +14,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map.Entry;
-import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -123,8 +123,7 @@ public class XodrSignalParser extends DefaultHandler2
 	public void parseSignalData(Path oXodrFile, ArrayList<Junction> oJunctions, ArrayList<Signal> oSignals)
 	   throws Exception
 	{
-		XMLReader iXmlReader = SAXParserFactory.newInstance().
-			newSAXParser().getXMLReader();
+		XMLReader iXmlReader = XmlUtil.newXmlReader();
 		iXmlReader.setContentHandler(this);
 		iXmlReader.setProperty("http://xml.org/sax/properties/lexical-handler", this);
 		iXmlReader.parse(new InputSource(new BufferedInputStream(Files.newInputStream(oXodrFile))));

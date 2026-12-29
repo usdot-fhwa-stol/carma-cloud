@@ -5,9 +5,9 @@
  */
 package cc.ctrl;
 
+import cc.util.XmlUtil;
 import java.io.InputStream;
 import java.util.ArrayList;
-import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -38,8 +38,7 @@ public class TcmReqParser extends DefaultHandler2
 	@Override
 	public void characters(char[] cBuf, int nPos, int nLen)
 	{
-		m_sBuf.setLength(0);
-		m_sBuf.append(cBuf, nPos, nLen);
+		m_sBuf.append(cBuf, nPos, nLen); // SAX can deliver the text of one element in several calls
 	}
 	
 	
@@ -48,6 +47,7 @@ public class TcmReqParser extends DefaultHandler2
 		String sQname, Attributes iAtt)
 	   throws SAXException
 	{
+		m_sBuf.setLength(0); // collect only the text of this element
 		switch (sQname)
 		{
 			case "TrafficControlRequest":
@@ -154,8 +154,7 @@ public class TcmReqParser extends DefaultHandler2
 	   throws Exception
 	{
 		m_oReq = new TcmReq();
-		XMLReader iXmlReader = SAXParserFactory.newInstance().
-			newSAXParser().getXMLReader();
+		XMLReader iXmlReader = XmlUtil.newXmlReader();
 		iXmlReader.setContentHandler(this);
 		iXmlReader.parse(new InputSource(oIn));
 		
