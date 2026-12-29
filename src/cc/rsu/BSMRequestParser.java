@@ -1,11 +1,11 @@
 package cc.rsu;
 
+import cc.util.XmlUtil;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 
 import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.parsers.SAXParserFactory;
 
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
@@ -89,7 +89,7 @@ public class BSMRequestParser extends DefaultHandler2 {
 	public BSMRequest parseRequest(InputStream oIn) {
 		try {
 			bsmReq = new BSMRequest();
-			XMLReader iXmlReader = SAXParserFactory.newInstance().newSAXParser().getXMLReader();
+			XMLReader iXmlReader = XmlUtil.newXmlReader();
 			iXmlReader.setContentHandler(this);
 			iXmlReader.parse(new InputSource(oIn));
 			return bsmReq;

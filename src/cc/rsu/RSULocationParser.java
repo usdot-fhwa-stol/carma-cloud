@@ -1,10 +1,10 @@
 package cc.rsu;
 
+import cc.util.XmlUtil;
 import java.io.IOException;
 import java.io.InputStream;
 
 import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.parsers.SAXParserFactory;
 
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
@@ -73,7 +73,7 @@ public class RSULocationParser extends DefaultHandler2 {
 	public RSULocation parseRequest(InputStream oIn) {
 		try {
 			rsu_loc = new RSULocation();
-			XMLReader iXmlReader = SAXParserFactory.newInstance().newSAXParser().getXMLReader();
+			XMLReader iXmlReader = XmlUtil.newXmlReader();
 			iXmlReader.setContentHandler(this);
 			iXmlReader.parse(new InputSource(oIn));
 			return rsu_loc;

@@ -5,6 +5,7 @@
  */
 package cc.rsm;
 
+import cc.util.XmlUtil;
 import cc.ctrl.TrafCtrl;
 import cc.ctrl.TrafCtrlEnums;
 import cc.ctrl.proc.ProcClosed;
@@ -28,7 +29,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.SimpleTimeZone;
 import java.util.TimeZone;
-import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -407,8 +407,7 @@ public class RsmParser extends DefaultHandler2
 	public ArrayList<TrafCtrl> parseRequest(InputStream oIn)
 	   throws Exception
 	{
-		XMLReader iXmlReader = SAXParserFactory.newInstance().
-			newSAXParser().getXMLReader();
+		XMLReader iXmlReader = XmlUtil.newXmlReader();
 		iXmlReader.setContentHandler(this);
 		iXmlReader.parse(new InputSource(oIn));
 		

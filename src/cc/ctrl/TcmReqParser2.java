@@ -5,9 +5,9 @@
  */
 package cc.ctrl;
 
+import cc.util.XmlUtil;
 import java.io.InputStream;
 import java.util.ArrayList;
-import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -126,8 +126,7 @@ public class TcmReqParser2 extends TcmReqParser
 	{
 		m_oReq = new TcmReq();
 		m_oReq.m_sVersion = "0.1";
-		XMLReader iXmlReader = SAXParserFactory.newInstance().
-			newSAXParser().getXMLReader();
+		XMLReader iXmlReader = XmlUtil.newXmlReader();
 		iXmlReader.setContentHandler(this);
 		iXmlReader.parse(new InputSource(oIn));
 		

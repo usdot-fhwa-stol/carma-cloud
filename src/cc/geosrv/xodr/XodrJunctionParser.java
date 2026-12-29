@@ -5,11 +5,11 @@
  */
 package cc.geosrv.xodr;
 
+import cc.util.XmlUtil;
 import java.io.BufferedInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
-import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -62,8 +62,7 @@ public class XodrJunctionParser extends DefaultHandler2
 	public HashMap<String, String> parseXodrIntersections(Path oXodrFile)
 	   throws Exception
 	{
-		XMLReader iXmlReader = SAXParserFactory.newInstance().
-			newSAXParser().getXMLReader();
+		XMLReader iXmlReader = XmlUtil.newXmlReader();
 		iXmlReader.setContentHandler(this);
 		iXmlReader.setProperty("http://xml.org/sax/properties/lexical-handler", this);
 		iXmlReader.parse(new InputSource(new BufferedInputStream(Files.newInputStream(oXodrFile))));
