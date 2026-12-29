@@ -16,17 +16,15 @@ import cc.ctrl.proc.ProcCtrl;
 import cc.geosrv.Mercator;
 import cc.util.FileUtil;
 import cc.util.Geo;
+import cc.util.HttpPost;
 import cc.util.RequestUtil;
 import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
 import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,10 +52,12 @@ public class TcmReqServlet extends HttpServlet
 {
 	protected static final Logger LOGGER = LogManager.getLogger(TcmReqServlet.class);
 	private static final int MAX_BODY_BYTES = 65536;
+	private static final int CONNECT_TIMEOUT_MS = 1000;
 
 	private ThreadPoolExecutor m_oExecutor;
 	private int m_nMaxTiles = 50000;
 	private int m_nMaxCtrls = 10000;
+	private int m_nSendTimeout = 10000;
 
 	private int m_nExplodeDistForXml = 0;
 	private boolean m_bRemoveWidth = false;
@@ -82,6 +82,7 @@ public class TcmReqServlet extends HttpServlet
 			m_oExecutor = RequestUtil.newBoundedPool("tcmreq", nThreads, nQueue);
 			m_nMaxTiles = RequestUtil.positiveInt(oConfig.getInitParameter("maxtiles"), m_nMaxTiles);
 			m_nMaxCtrls = RequestUtil.positiveInt(oConfig.getInitParameter("maxctrls"), m_nMaxCtrls);
+			m_nSendTimeout = RequestUtil.positiveInt(oConfig.getInitParameter("sendtimeout"), m_nSendTimeout);
 		}
 		catch (IllegalArgumentException oEx)
 		{
@@ -332,6 +333,7 @@ public class TcmReqServlet extends HttpServlet
 				nMsgTot = oResCtrls.size();
 			
 			StringBuilder sBuf = new StringBuilder(nMsgTot * 2048);
+			String sUrl = String.format("http://%s:%d/tcmreply", sHost, oReqParser.m_nPort);
 
 			for (int nCtrlIndex = 0; nCtrlIndex < oResCtrls.size(); nCtrlIndex++)
 			{
@@ -349,27 +351,14 @@ public class TcmReqServlet extends HttpServlet
 
 					if (!oReqParser.m_bList)
 					{
-						HttpURLConnection oHttpClient = (HttpURLConnection)new URL(String.format("http://%s:%d/tcmreply", sHost, oReqParser.m_nPort)).openConnection();
-						oHttpClient.setFixedLengthStreamingMode(sBuf.length());
-						oHttpClient.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-						oHttpClient.setDoOutput(true);
-						oHttpClient.setRequestMethod("POST");
-						oHttpClient.setConnectTimeout(1000);
-
 						try
 						{
-							oHttpClient.connect(); // send post request
-
-							try (BufferedWriter oOut = new BufferedWriter(new OutputStreamWriter(oHttpClient.getOutputStream())))
-							{
-								oOut.append(sBuf);
-							}
-
-							oHttpClient.disconnect();
+							HttpPost.send(sUrl, sBuf.toString().getBytes(StandardCharsets.UTF_8), null, CONNECT_TIMEOUT_MS, m_nSendTimeout);
 						}
 						catch (Exception oEx)
 						{
-							oEx.printStackTrace();
+							LOGGER.error("Stopped sending TCMs for TCR " + oTcmReq.m_sReqId + " after " + (nMsgCount - 2) + " of " + nMsgTot + ": " + sUrl, oEx);
+							return; // the vehicle is not taking messages, so the rest would only hold this thread
 						}
 						LOGGER.debug(sBuf);
 					}
@@ -378,29 +367,15 @@ public class TcmReqServlet extends HttpServlet
 			
 			if (oReqParser.m_bList)
 			{
-				String sUrl = String.format("http://%s:%d/tcmreply", sHost, oReqParser.m_nPort);
-				HttpURLConnection oHttpClient = (HttpURLConnection)new URL(sUrl).openConnection();
-				oHttpClient.setRequestProperty("Content-Encoding", "gzip");
-				oHttpClient.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-				oHttpClient.setDoOutput(true);
-				oHttpClient.setRequestMethod("POST");
-				oHttpClient.setConnectTimeout(1000);
 				try (ByteArrayOutputStream oBaos = new ByteArrayOutputStream(sBuf.length()))
 				{
-					try (BufferedWriter oOut = new BufferedWriter(new OutputStreamWriter(new GZIPOutputStream(oBaos))))
+					try (BufferedWriter oOut = new BufferedWriter(new OutputStreamWriter(new GZIPOutputStream(oBaos), StandardCharsets.UTF_8)))
 					{
 						oOut.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?><TrafficControlMessageList>").append(sBuf).append("</TrafficControlMessageList>");
 					}
-					oHttpClient.setFixedLengthStreamingMode(oBaos.size());
 					try
 					{
-						oHttpClient.connect(); // send post request
-						try (BufferedOutputStream oOut = new BufferedOutputStream(oHttpClient.getOutputStream()))
-						{
-							oOut.write(oBaos.toByteArray());
-						}
-						
-						oHttpClient.disconnect();
+						HttpPost.send(sUrl, oBaos.toByteArray(), "gzip", CONNECT_TIMEOUT_MS, m_nSendTimeout);
 					}
 					catch (Exception oEx)
 					{

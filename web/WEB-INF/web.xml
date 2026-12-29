@@ -196,6 +196,12 @@
   <param-value>10000</param-value>
  </init-param>
 
+ <init-param>
+  <description>OPTIONAL: milliseconds that sending one TCM reply to the vehicle may take. When a send fails or takes longer, the rest of the replies for that TCR are not sent. Default 10000</description>
+  <param-name>sendtimeout</param-name>
+  <param-value>10000</param-value>
+ </init-param>
+
  <load-on-startup>2</load-on-startup>
 </servlet>
 
