@@ -232,12 +232,6 @@ public class RSUServlet extends HttpServlet {
 	 */
 	private int requestRSU(HttpServletRequest oReq, JSONObject oResponse) throws Exception {
 		long start_ts = Instant.now().toEpochMilli();
-		ArrayList<RSUBoundingbox> registeredRSUs = (ArrayList<RSUBoundingbox>) getServletContext()
-				.getAttribute(RSULIST);
-		if (registeredRSUs == null || registeredRSUs.size() == 0) {
-			LOGGER.error("No RSU is registered!");
-			return HttpServletResponse.SC_ACCEPTED;
-		}
 		String sReq = RequestUtil.readBody(oReq, MAX_BODY_BYTES);
 		if (sReq == null) {
 			oResponse.put("error", "request body is larger than " + MAX_BODY_BYTES + " bytes");
@@ -249,8 +243,15 @@ public class RSUServlet extends HttpServlet {
 		BSMRequest newBsmReq = parser
 				.parseRequest(new ByteArrayInputStream(sReq.getBytes(StandardCharsets.UTF_8)));
 		if (newBsmReq == null) {
-			oResponse.put("error", "invalid BSM request");
+			LOGGER.warn("Refused BSM request: " + parser.getError());
+			oResponse.put("error", "invalid BSM request: " + parser.getError());
 			return HttpServletResponse.SC_BAD_REQUEST;
+		}
+		ArrayList<RSUBoundingbox> registeredRSUs = (ArrayList<RSUBoundingbox>) getServletContext()
+				.getAttribute(RSULIST);
+		if (registeredRSUs == null || registeredRSUs.size() == 0) {
+			LOGGER.error("No RSU is registered!");
+			return HttpServletResponse.SC_ACCEPTED;
 		}
 		newBsmReq.setLast_update_at(Instant.now());
 		LOGGER.info("Received: " + newBsmReq);
@@ -315,10 +316,11 @@ public class RSUServlet extends HttpServlet {
 			return HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE;
 		}
 		LOGGER.debug(sReq);
-		RSULocation newRSULoc = new RSULocationParser()
-				.parseRequest(new ByteArrayInputStream(sReq.getBytes(StandardCharsets.UTF_8)));
+		RSULocationParser parser = new RSULocationParser();
+		RSULocation newRSULoc = parser.parseRequest(new ByteArrayInputStream(sReq.getBytes(StandardCharsets.UTF_8)));
 		if (newRSULoc == null) {
-			oResponse.put("error", "invalid RSU registration request: malformed XML, or v2xhubPort is not a number from 1 to 65535");
+			LOGGER.warn("Refused RSU registration: " + parser.getError());
+			oResponse.put("error", "invalid RSU registration request: " + parser.getError());
 			return HttpServletResponse.SC_BAD_REQUEST;
 		}
 		if (!allowedPorts.isAllowed(newRSULoc.v2xhub_port)) {
