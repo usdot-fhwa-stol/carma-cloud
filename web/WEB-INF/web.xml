@@ -184,6 +184,18 @@
   <param-value>100</param-value>
  </init-param>
 
+ <init-param>
+  <description>OPTIONAL: largest number of map tiles that the bounds of one TCR may cover. A TCR that covers more gets 400. 50000 tiles at zoom 17 is about 50 km by 50 km at mid latitudes, more than one bounds at scale 0 can cover. Default 50000</description>
+  <param-name>maxtiles</param-name>
+  <param-value>50000</param-value>
+ </init-param>
+
+ <init-param>
+  <description>OPTIONAL: largest number of traffic controls sent for one TCR. When more match, only the first are sent and a warning is logged. Default 10000</description>
+  <param-name>maxctrls</param-name>
+  <param-value>10000</param-value>
+ </init-param>
+
  <load-on-startup>2</load-on-startup>
 </servlet>
 

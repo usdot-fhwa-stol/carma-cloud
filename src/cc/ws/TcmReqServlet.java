@@ -43,6 +43,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.xml.sax.SAXException;
 
 
 /**
@@ -55,6 +56,8 @@ public class TcmReqServlet extends HttpServlet
 	private static final int MAX_BODY_BYTES = 65536;
 
 	private ThreadPoolExecutor m_oExecutor;
+	private int m_nMaxTiles = 50000;
+	private int m_nMaxCtrls = 10000;
 
 	private int m_nExplodeDistForXml = 0;
 	private boolean m_bRemoveWidth = false;
@@ -77,6 +80,8 @@ public class TcmReqServlet extends HttpServlet
 			int nThreads = RequestUtil.positiveInt(oConfig.getInitParameter("threads"), 8);
 			int nQueue = RequestUtil.positiveInt(oConfig.getInitParameter("queue"), 100);
 			m_oExecutor = RequestUtil.newBoundedPool("tcmreq", nThreads, nQueue);
+			m_nMaxTiles = RequestUtil.positiveInt(oConfig.getInitParameter("maxtiles"), m_nMaxTiles);
+			m_nMaxCtrls = RequestUtil.positiveInt(oConfig.getInitParameter("maxctrls"), m_nMaxCtrls);
 		}
 		catch (IllegalArgumentException oEx)
 		{
@@ -125,9 +130,34 @@ public class TcmReqServlet extends HttpServlet
 			return;
 		}
 		
+		TcmReqParser oReqParser;
+		TcmReq oTcmReq;
+		try // parse and check the request here, so an invalid one gets 400 and never uses a pool thread
+		{
+			int nPos = sReq.indexOf('<');
+			if (nPos < 0)
+				throw new SAXException("the request is not XML");
+			String sXml = sReq.substring(nPos);
+			if (sXml.contains("<tcrV01>"))
+				oReqParser = new TcmReqParser();
+			else
+				oReqParser = new TcmReqParser2();
+
+			oTcmReq = oReqParser.parseRequest(new ByteArrayInputStream(sXml.getBytes(StandardCharsets.UTF_8)));
+			long lTiles = countTiles(oTcmReq, CtrlTiles.g_nZoom);
+			if (lTiles > m_nMaxTiles)
+				throw new SAXException("the bounds cover " + lTiles + " map tiles, more than the " + m_nMaxTiles + " allowed");
+		}
+		catch (Exception oEx)
+		{
+			LOGGER.warn("Refused TCR from " + sHost + ": " + oEx.getMessage());
+			oRes.sendError(HttpServletResponse.SC_BAD_REQUEST, oEx.getMessage());
+			return;
+		}
+		
 		try
 		{
-			m_oExecutor.execute(() -> processRequest(sHost, sReq));
+			m_oExecutor.execute(() -> processRequest(sHost, oReqParser, oTcmReq));
 		}
 		catch (RejectedExecutionException oEx)
 		{
@@ -138,35 +168,89 @@ public class TcmReqServlet extends HttpServlet
 		LOGGER.debug(sHost + sReq);
 	}
 
+
+	/**
+	 * Counts the map tiles that the bounds of a request cover, which is how
+	 * many tile index files processing it may read.
+	 *
+	 * @param oTcmReq the request
+	 * @param nZoom zoom level of the tiles
+	 * @return the number of tiles, counting a tile again for each bounds that
+	 * covers it
+	 */
+	static long countTiles(TcmReq oTcmReq, int nZoom)
+	{
+		long lTiles = 0;
+		for (TcBounds oBounds : oTcmReq.m_oBounds)
+		{
+			int[] nTileIndices = getTileIndices(oBounds, new double[4], new double[oBounds.m_nCorners.length], nZoom);
+			lTiles += Math.max(0L, (long)nTileIndices[2] - nTileIndices[0] + 1) * Math.max(0L, (long)nTileIndices[3] - nTileIndices[1] + 1);
+		}
+		return lTiles;
+	}
+
+
+	/**
+	 * Converts the corners of a bounds to Mercator meters and finds the
+	 * tiles they intersect.
+	 *
+	 * @param oBounds the bounds
+	 * @param dTcMercBounds receives the bounding box in Mercator meters:
+	 * min x, min y, max x, max y
+	 * @param dCorners receives the corners in Mercator meters, untwisted
+	 * @param nZoom zoom level of the tiles
+	 * @return the tile indices, limited to the map: min x, min y, max x, max y
+	 */
+	static int[] getTileIndices(TcBounds oBounds, double[] dTcMercBounds, double[] dCorners, int nZoom)
+	{
+		dTcMercBounds[0] = dTcMercBounds[1] = Double.MAX_VALUE;
+		dTcMercBounds[2] = dTcMercBounds[3] = -Double.MAX_VALUE;
+		for (int nIndex = 0; nIndex < oBounds.m_nCorners.length;)
+		{
+			double dX = Mercator.lonToMeters(Geo.fromIntDeg(oBounds.m_nCorners[nIndex]));
+			dCorners[nIndex++] = dX;
+			double dY = Mercator.latToMeters(Geo.fromIntDeg(oBounds.m_nCorners[nIndex]));
+			dCorners[nIndex++] = dY;
+			if (dX < dTcMercBounds[0])
+				dTcMercBounds[0] = dX;
+			if (dY < dTcMercBounds[1])
+				dTcMercBounds[1] = dY;
+			if (dX > dTcMercBounds[2])
+				dTcMercBounds[2] = dX;
+			if (dY > dTcMercBounds[3])
+				dTcMercBounds[3] = dY;
+		}
+		Geo.untwist(dCorners);
+		Mercator oM = Mercator.getInstance();
+		int[] nTiles = new int[2];
+		int[] nTileIndices = new int[4];
+		oM.metersToTile(dTcMercBounds[0], dTcMercBounds[3], nZoom, nTiles); // determine the tiles the bounds intersect
+		nTileIndices[0] = nTiles[0];
+		nTileIndices[1] = nTiles[1];
+		oM.metersToTile(dTcMercBounds[2], dTcMercBounds[1], nZoom, nTiles);
+		nTileIndices[2] = nTiles[0];
+		nTileIndices[3] = nTiles[1];
+		int nMaxTile = (1 << nZoom) - 1; // tiles outside the map have no files, and keeping to the map keeps the loops from overflowing
+		for (int nIndex = 0; nIndex < nTileIndices.length; nIndex++)
+			nTileIndices[nIndex] = Math.max(0, Math.min(nMaxTile, nTileIndices[nIndex]));
+		return nTileIndices;
+	}
+
 	
 	/**
 	 * Finds the controls inside the bounds of a TCR and sends them to the
 	 * vehicle as TCMs. Runs on the thread pool.
 	 *
 	 * @param sHost address the TCR came from
-	 * @param sBody TCR body
+	 * @param oReqParser the parser that read the TCR, with its port and list
+	 * attributes
+	 * @param oTcmReq the checked TCR
 	 */
-	private void processRequest(String sHost, String sBody)
+	private void processRequest(String sHost, TcmReqParser oReqParser, TcmReq oTcmReq)
 	{
 		try
 		{
 			long lNow = TimeSource.getInstance().currentTimeMillis();
-			int nPos = sBody.indexOf('<');
-			if (nPos < 0)
-			{
-				LOGGER.warn("TCR from " + sHost + " is not XML");
-				return;
-			}
-			String sReq = sBody.substring(nPos);
-
-			TcmReqParser oReqParser;
-			if (sReq.contains("<tcrV01>"))
-				oReqParser = new TcmReqParser();
-			else
-				oReqParser = new TcmReqParser2();
-
-			TcmReq oTcmReq = oReqParser.parseRequest(new ByteArrayInputStream(sReq.getBytes(StandardCharsets.UTF_8)));
-
 			ArrayList<TrafCtrl> oResCtrls = new ArrayList();
 			ArrayList<TileIds> oTiles = new ArrayList(50);
 			ArrayList<byte[]> oProcessed = new ArrayList(1000);
@@ -174,35 +258,12 @@ public class TcmReqServlet extends HttpServlet
 			oTrafCtrlSearch.m_yId = new byte[16];
 			TileIds oTileIdsSearch = new TileIds();
 			int nMsgTot = 0;
+			boundsLoop:
 			for (TcBounds oBounds : oTcmReq.m_oBounds)
 			{
-				double[] dTcMercBounds = new double[]{Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
+				double[] dTcMercBounds = new double[4];
 				double[] dCorners = new double[oBounds.m_nCorners.length];
-				for (int nIndex = 0; nIndex < oBounds.m_nCorners.length;)
-				{
-					double dX = Mercator.lonToMeters(Geo.fromIntDeg(oBounds.m_nCorners[nIndex]));
-					dCorners[nIndex++] = dX;
-					double dY = Mercator.latToMeters(Geo.fromIntDeg(oBounds.m_nCorners[nIndex]));
-					dCorners[nIndex++] = dY;
-					if (dX < dTcMercBounds[0])
-						dTcMercBounds[0] = dX;
-					if (dY < dTcMercBounds[1])
-						dTcMercBounds[1] = dY;
-					if (dX > dTcMercBounds[2])
-						dTcMercBounds[2] = dX;
-					if (dY > dTcMercBounds[3])
-						dTcMercBounds[3] = dY;
-				}
-				Geo.untwist(dCorners);
-				Mercator oM = Mercator.getInstance();
-				int[] nTiles = new int[2];
-				int[] nTileIndices = new int[4];
-				oM.metersToTile(dTcMercBounds[0], dTcMercBounds[3], CtrlTiles.g_nZoom, nTiles); // determine the tiles the bounds intersect
-				nTileIndices[0] = nTiles[0];
-				nTileIndices[1] = nTiles[1];
-				oM.metersToTile(dTcMercBounds[2], dTcMercBounds[1], CtrlTiles.g_nZoom, nTiles);
-				nTileIndices[2] = nTiles[0];
-				nTileIndices[3] = nTiles[1];
+				int[] nTileIndices = getTileIndices(oBounds, dTcMercBounds, dCorners, CtrlTiles.g_nZoom);
 				for (int nTileX = nTileIndices[0]; nTileX <= nTileIndices[2]; nTileX++) // for each tile
 				{
 					for (int nTileY = nTileIndices[1]; nTileY <= nTileIndices[3]; nTileY++)
@@ -252,6 +313,11 @@ public class TcmReqServlet extends HttpServlet
 							
 							if (Geo.ctrlIntersectBounds(dCorners, oCtrl, m_nPolyStep))
 							{
+								if (oResCtrls.size() == m_nMaxCtrls)
+								{
+									LOGGER.warn("TCR " + oTcmReq.m_sReqId + " from " + sHost + " matches more than " + m_nMaxCtrls + " controls, sending only the first " + m_nMaxCtrls);
+									break boundsLoop;
+								}
 								oResCtrls.add(oCtrl);
 								oCtrl.preparePoints(m_nExplodeDistForXml);
 								nMsgTot += (oCtrl.size() / 256 + 1);
