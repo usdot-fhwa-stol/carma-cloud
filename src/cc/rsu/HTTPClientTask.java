@@ -34,7 +34,7 @@ public class HTTPClientTask implements Callable<Void> {
 			HttpURLConnection oHttpClient;
 			try {
 				URL url = new URL(
-						String.format("http://localhost:%s/bsmforward", identifiedRSU.getCenterLoc().v2xhub_port));
+						String.format("http://localhost:%d/bsmforward", identifiedRSU.getCenterLoc().v2xhub_port));
 				LOGGER.info("Trying to send BSM Hex to V2xHub with port: " + identifiedRSU.getCenterLoc().v2xhub_port);
 				oHttpClient = (HttpURLConnection) url.openConnection();
 				oHttpClient.setFixedLengthStreamingMode(bsmReq.getId().length()); // Id is BSM hex

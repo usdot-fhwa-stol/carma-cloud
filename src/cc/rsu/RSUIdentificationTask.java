@@ -3,8 +3,6 @@ package cc.rsu;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -55,8 +53,8 @@ public class RSUIdentificationTask implements Callable<Void> {
 		// boxes. If an RSU bounding box intersects with any of BSM request bounding
 		// boxes, the RSU is along the future path
 		//NOTE: For the carma-cloud registered RSUs, it needs additional consideration for those RSUs (RSUs, geofences, etc.) in a certain requested region.
+		ArrayList<RSUBoundingbox> identifiedRSUs = new ArrayList<>();
 		if (registeredRSUs != null && registeredRSUs.size() > 0) {
-			ArrayList<RSUBoundingbox> identifiedRSUs = new ArrayList<>();
 			String identifiedRSUNames = "";
 			for (RSUBoundingbox rsuBoundingBox : registeredRSUs) {
 				BoundingBox bBox = rsuBoundingBox.getBoundingBox();
@@ -70,18 +68,18 @@ public class RSUIdentificationTask implements Callable<Void> {
 				}
 			}
 			LOGGER.info("FER-14: Identified numbers of RSU: " + identifiedRSUs.size() + "; RSU Names: " + identifiedRSUNames + "; BSM:" + incomingBSMReq.getId());
-
-			// sent BSM hex to the identified RSUs
-			ExecutorService singleExector = Executors.newSingleThreadExecutor();		
-			singleExector.submit(new HTTPClientTask(identifiedRSUs, incomingBSMReq));	
-			singleExector.shutdown();
-			
 		} else {
 			LOGGER.info("No RSU is registered!");
 		}
 
 		long end_ts = Instant.now().toEpochMilli();
 		LOGGER.warn("FER-13-2: TOTAL BSM PROCESS time (ms): " + (end_ts - start_ts) + "; BSM:" + incomingBSMReq.getId());
+
+		// send BSM hex to the identified RSUs. This task already runs on the
+		// RSUServlet thread pool, so no extra thread is started for each request
+		if (!identifiedRSUs.isEmpty()) {
+			new HTTPClientTask(identifiedRSUs, incomingBSMReq).call();
+		}
 		return null;
 	}
 

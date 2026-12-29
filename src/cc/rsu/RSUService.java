@@ -1,7 +1,5 @@
 package cc.rsu;
 
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 
@@ -19,17 +17,14 @@ public class RSUService {
 
 	/**
 	 * 
-	 * @param sReq         New RSU request sent by v2xhub
+	 * @param newRSULoc    New RSU location parsed from the request sent by v2xhub
 	 * @param existingRsus The list of existing RSU locations and their bounding
 	 *                     boxes
 	 * @param boundingBoxRadius in meter
 	 * @return The updated list of RSU locations
 	 */
-	public static ArrayList<RSUBoundingbox> RegisteringRSU(StringBuilder sReq, ArrayList<RSUBoundingbox> existingRsus,
+	public static ArrayList<RSUBoundingbox> RegisteringRSU(RSULocation newRSULoc, ArrayList<RSUBoundingbox> existingRsus,
 			double boundingBoxRadius) {
-		RSULocationParser parser = new RSULocationParser();
-		RSULocation newRSULoc = parser
-				.parseRequest(new ByteArrayInputStream(sReq.toString().getBytes(StandardCharsets.UTF_8)));
 		if (newRSULoc != null) {
 			if (existingRsus == null) {
 				existingRsus = new ArrayList<RSUBoundingbox>();
@@ -38,7 +33,7 @@ public class RSUService {
 				// new request RSU. Each RSU is connected to one v2xhub which identified v2xhub
 				// port
 				for (int i = 0; i < existingRsus.size(); i++) {
-					if (existingRsus.get(i).getCenterLoc().v2xhub_port.equals(newRSULoc.v2xhub_port)) {
+					if (existingRsus.get(i).getCenterLoc().v2xhub_port == newRSULoc.v2xhub_port) {
 						existingRsus.remove(i);
 					}
 				}

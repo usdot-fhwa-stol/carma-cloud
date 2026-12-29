@@ -363,6 +363,24 @@
   <param-name>boundingBoxRadius</param-name>
   <param-value>20</param-value>
  </init-param> 
+
+ <init-param>
+  <description>REQUIRED for RSU registration: comma separated V2X Hub ports and port ranges that RSUs may register with, for example 44444,45000-45010. BSMs are forwarded to http://localhost:port/bsmforward, so list only real V2X Hub ports. When empty, every RSU registration is refused.</description>
+  <param-name>v2xhubPorts</param-name>
+  <param-value></param-value>
+ </init-param>
+
+ <init-param>
+  <description>OPTIONAL: number of threads that process BSM requests. Default 4</description>
+  <param-name>bsmThreads</param-name>
+  <param-value>4</param-value>
+ </init-param>
+
+ <init-param>
+  <description>OPTIONAL: number of BSM requests that can wait for a thread. When full, requests get 503. Default 100</description>
+  <param-name>bsmQueue</param-name>
+  <param-value>100</param-value>
+ </init-param>
   
  <load-on-startup>1</load-on-startup>
 </servlet>

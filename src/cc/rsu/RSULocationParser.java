@@ -63,7 +63,10 @@ public class RSULocationParser extends DefaultHandler2 {
 				rsu_loc.longitude = (Long.parseLong(m_sbuf.toString()) / HUNDREDTH_MICRO_DEG_PER_DEG);
 				break;
 			case "v2xhubport":
-				rsu_loc.v2xhub_port = m_sbuf.toString();
+				rsu_loc.v2xhub_port = V2xHubPorts.parsePort(m_sbuf.toString());
+				if (rsu_loc.v2xhub_port < 0) {
+					throw new SAXException("v2xhubPort must be a number from 1 to 65535");
+				}
 				break;
 			default:
 				break;
@@ -76,12 +79,17 @@ public class RSULocationParser extends DefaultHandler2 {
 			XMLReader iXmlReader = XmlUtil.newXmlReader();
 			iXmlReader.setContentHandler(this);
 			iXmlReader.parse(new InputSource(oIn));
+			if (rsu_loc.v2xhub_port == 0) { // v2xhubPort is required
+				return null;
+			}
 			return rsu_loc;
 		} catch (SAXException e) {
 			e.printStackTrace();
 		} catch (ParserConfigurationException e) {
 			e.printStackTrace();
 		} catch (IOException e) {
+			e.printStackTrace();
+		} catch (NumberFormatException e) { // latitude or longitude is not a number
 			e.printStackTrace();
 		}
 		return null;

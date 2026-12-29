@@ -64,7 +64,10 @@ public class BSMRequestParser extends DefaultHandler2 {
 			bsmReq.setRoute(route);
 			break;
 		case "v2xhubport":
-			bsmReq.v2xhub_port = m_sbuf.toString();
+			bsmReq.v2xhub_port = V2xHubPorts.parsePort(m_sbuf.toString());
+			if (bsmReq.v2xhub_port < 0) {
+				throw new SAXException("v2xhubPort must be a number from 1 to 65535");
+			}
 			break;
 		case "point":
 			route.add(loc);
@@ -98,6 +101,8 @@ public class BSMRequestParser extends DefaultHandler2 {
 		} catch (ParserConfigurationException e) {
 			e.printStackTrace();
 		} catch (IOException e) {
+			e.printStackTrace();
+		} catch (NumberFormatException e) { // latitude or longitude is not a number
 			e.printStackTrace();
 		}
 		return null;
