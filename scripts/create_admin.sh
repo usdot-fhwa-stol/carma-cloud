@@ -15,7 +15,9 @@
 #                           the pwdfile path in web.xml. Change both together.
 #
 # The script exits with an error, and the service does not start, if the
-# password is missing or does not meet the rules below.
+# password is missing or UserMgr refuses it. UserMgr checks the password rules
+# for every user it creates: at least 12 characters, not the same as the
+# username, and not the old default password.
 
 set -euo pipefail
 
@@ -23,7 +25,6 @@ JAVA_HOME="${JAVA_HOME:-/opt/jdk}"
 TOMCAT_HOME="${TOMCAT_HOME:-/opt/tomcat}"
 CC_USER_FILE="${CC_USER_FILE:-${TOMCAT_HOME}/webapps/carmacloud/user.csv}"
 ADMIN_USER="${CC_ADMIN_USER:-ccadmin}"
-MIN_PASSWORD_LENGTH=12
 
 # Passing the password itself in an environment variable is not supported,
 # because environment variables can be read with docker inspect.
@@ -51,21 +52,21 @@ if [[ ! "${ADMIN_USER}" =~ ^[A-Za-z0-9._-]+$ ]]; then
     exit 1
 fi
 
-if (( ${#ADMIN_PASSWORD} < MIN_PASSWORD_LENGTH )); then
-    echo "ERROR: The admin password must be at least ${MIN_PASSWORD_LENGTH} characters." >&2
+# Create the admin entry first, so a refused password leaves user.csv as it
+# was. The password goes in on stdin so it never appears in the process list.
+# UserMgr prints the reason and exits with an error if it refuses the password
+# or cannot create the entry.
+if ! ADMIN_ENTRY="$(printf '%s\n' "${ADMIN_PASSWORD}" | "${JAVA_HOME}/bin/java" \
+    -cp "${TOMCAT_HOME}/webapps/carmacloud/ROOT/WEB-INF/classes/:${TOMCAT_HOME}/lib/servlet-api.jar" \
+    cc.ws.UserMgr "${ADMIN_USER}")"; then
+    echo "ERROR: The admin user was not created. ${CC_USER_FILE} was not changed." >&2
     exit 1
 fi
+unset ADMIN_PASSWORD
 
-if [[ "${ADMIN_PASSWORD,,}" == "${ADMIN_USER,,}" ]]; then
-    echo "ERROR: The admin password must not be the same as the username." >&2
-    exit 1
-fi
-
-# Refuse the old public default password, compared by its SHA-256 hash so the
-# password itself does not appear in the source
-OLD_DEFAULT_PASSWORD_SHA256="cc038bbebd537f6adb617e4b91ba7dbc0caf668c02fecce3807771b38889e7da"
-if [[ "$(printf '%s' "${ADMIN_PASSWORD}" | sha256sum | cut -d' ' -f1)" == "${OLD_DEFAULT_PASSWORD_SHA256}" ]]; then
-    echo "ERROR: The old default admin password is not allowed. Choose a new password." >&2
+# Expected: username,salt,hash,group with a 32-byte salt and a SHA-256 hash in hex
+if [[ ! "${ADMIN_ENTRY}" =~ ^${ADMIN_USER},[0-9A-Fa-f]{64},[0-9A-Fa-f]{64},[^,]+$ ]]; then
+    echo "ERROR: UserMgr did not produce a valid user entry. ${CC_USER_FILE} was not changed." >&2
     exit 1
 fi
 
@@ -91,19 +92,6 @@ if [[ -f "${CC_USER_FILE}" ]]; then
     fi
 fi
 KEPT_USERS="$(wc -l < "${TMP_FILE}")"
-
-# The password goes in on stdin so it never appears in the process list.
-# UserMgr exits with an error if it cannot create the entry.
-ADMIN_ENTRY="$(printf '%s\n' "${ADMIN_PASSWORD}" | "${JAVA_HOME}/bin/java" \
-    -cp "${TOMCAT_HOME}/webapps/carmacloud/ROOT/WEB-INF/classes/:${TOMCAT_HOME}/lib/servlet-api.jar" \
-    cc.ws.UserMgr "${ADMIN_USER}")"
-unset ADMIN_PASSWORD
-
-# Expected: username,salt,hash,group with a 32-byte salt and a SHA-256 hash in hex
-if [[ ! "${ADMIN_ENTRY}" =~ ^${ADMIN_USER},[0-9A-Fa-f]{64},[0-9A-Fa-f]{64},[^,]+$ ]]; then
-    echo "ERROR: UserMgr did not produce a valid user entry. ${CC_USER_FILE} was not changed." >&2
-    exit 1
-fi
 printf '%s\n' "${ADMIN_ENTRY}" >> "${TMP_FILE}"
 mv -f "${TMP_FILE}" "${CC_USER_FILE}"
 trap - EXIT
