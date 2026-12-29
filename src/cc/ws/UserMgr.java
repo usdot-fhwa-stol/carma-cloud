@@ -1,6 +1,7 @@
 package cc.ws;
 
 import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,6 +17,10 @@ import cc.util.Text;
 public class UserMgr extends HttpServlet
 {
 	protected static final Object LOCK = new Object();
+	static final int MIN_PASSWORD_LENGTH = 12;
+	// SHA-256 of the public default password that earlier images shipped with.
+	// It is compared by hash so the password itself does not appear in the source.
+	static final String OLD_DEFAULT_PASSWORD_SHA256 = "cc038bbebd537f6adb617e4b91ba7dbc0caf668c02fecce3807771b38889e7da";
 	protected static MessageDigest DIGEST;
 	protected ArrayList<User> m_oCreds = new ArrayList();
 
@@ -117,14 +122,56 @@ public class UserMgr extends HttpServlet
 	}
 
 
+	/**
+	 * Checks a new password against the password rules, which apply to every
+	 * user created with main: at least MIN_PASSWORD_LENGTH characters, not the
+	 * same as the username (ignoring case), and not the old default password.
+	 *
+	 * @param sUser the username
+	 * @param sPass the password, or null if none was given
+	 * @return why the password is refused, or null if it is accepted
+	 * @throws Exception if SHA-256 is not available
+	 */
+	static String checkPassword(String sUser, String sPass)
+	   throws Exception
+	{
+		if (sPass == null || sPass.length() < MIN_PASSWORD_LENGTH)
+			return "The password must be at least " + MIN_PASSWORD_LENGTH + " characters.";
+		if (sPass.equalsIgnoreCase(sUser))
+			return "The password must not be the same as the username.";
+		byte[] yHash = MessageDigest.getInstance("SHA-256").digest(sPass.getBytes(StandardCharsets.UTF_8));
+		if (Text.toHexString(yHash).equalsIgnoreCase(OLD_DEFAULT_PASSWORD_SHA256))
+			return "The old default admin password is not allowed. Choose a new password.";
+		return null;
+	}
+
+
 	public static void main(String[] sArgs)
 	{
+		if (sArgs.length < 1 || sArgs.length > 2)
+		{
+			System.err.println("Usage: UserMgr <username> [password]");
+			System.err.println("If the password is omitted it is read from the first line of standard input.");
+			System.exit(1);
+		}
 		String sUser = sArgs[0];
-		String sPass = sArgs[1];
 
 		byte[] ySalt = new byte[32]; // use 256-bit algorithm
 		try
 		{
+			String sPass;
+			if (sArgs.length == 2)
+				sPass = sArgs[1];
+			else // read from stdin so the password is not visible in the process list
+				sPass = new java.io.BufferedReader(new java.io.InputStreamReader(System.in)).readLine();
+
+			String sProblem = checkPassword(sUser, sPass);
+			if (sProblem != null)
+			{
+				System.err.println("ERROR: " + sProblem);
+				System.exit(1);
+			}
+
 			java.security.SecureRandom.getInstance("SHA1PRNG").nextBytes(ySalt);
 			StringBuilder sBuf = new StringBuilder();
 			UserMgr.getSecurePassword(sPass, ySalt, sBuf);
@@ -136,10 +183,13 @@ public class UserMgr extends HttpServlet
 			System.out.print(sBuf.toString());
 			System.out.print(",");
 			System.out.println("abcdefghijklmnopqrstWvwxyz");
+			if (System.out.checkError()) // the user line could not be written
+				throw new java.io.IOException("Failed to write the user entry");
 		}
 		catch (Exception oEx)
 		{
 			oEx.printStackTrace();
+			System.exit(1); // a nonzero exit stops create_admin.sh from starting Tomcat
 		}
 	}
 }

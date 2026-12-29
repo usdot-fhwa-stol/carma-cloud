@@ -20,6 +20,23 @@ CARMAcloud can be deployed on a Linux server. Ensure you have a properly configu
 
 > If you encounter build errors related to downloading dependencies and your organization uses private Certificate Authorities (CA), TLS inspection, or a corporate VPN that intercepts HTTPS traffic, then consider [installing organizations perimeter certificates](perimeter-certs/README.md).
 
+#### Set the admin password
+The image has no built-in login. The admin user is created each time the container starts, using a password you provide in a file. If no password file is given, or the password does not meet the rules below, the container stops with an error. On each start the admin entry in `user.csv` is replaced and other accounts are kept, except the old default account `cc_admin`, which is removed. `user.csv` is readable by its owner only.
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `CC_ADMIN_PASSWORD_FILE` | Yes | Path, inside the container, to a file containing the admin password, for example a Docker secret. |
+| `CC_ADMIN_USER` | No | Admin username. Defaults to `ccadmin`. |
+
+The password must be at least 12 characters, must not be the same as the username, and must not be the old default password. `cc.ws.UserMgr` checks these rules for every user it creates, including users added later. Passing the password itself in an environment variable is not supported, because environment variables can be read with `docker inspect`.
+
+With docker compose, write the password to `secrets/cc_admin_password` (the `secrets` folder is ignored by git), or point `CC_ADMIN_SECRET_FILE` at another file. It is mounted as the `cc_admin_password` secret:
+
+```
+(umask 077; read -s -p "CARMA Cloud admin password: " PW && echo && printf '%s' "$PW" > secrets/cc_admin_password)
+docker compose up -d
+```
+
 #### Configure Deployment
 CARMA Cloud deployment uses [Apache tomcat](https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://github.com/apache/tomcat&ved=2ahUKEwiGn56ymbqNAxWaRjABHfdrDnEQFnoECB8QAQ&usg=AOvVaw2Z31SWX59FQXe9w1LWPGRv) for its web server. The configuration files for the server are built into the image and allow for accessing the web-ui through the configured url `carma-cloud:8080`.
 
@@ -90,7 +107,8 @@ mv carma-cloud/osmbin/storm.csv tomcat/webapps/carmacloud/
 mv carma-cloud/osmbin/units.csv tomcat/webapps/carmacloud/
 gunzip carma-cloud/osmbin/*.gz
 mv carma-cloud/osmbin tomcat/webapps/carmacloud/
-java -cp tomcat/webapps/carmacloud/ROOT/WEB-INF/classes/:tomcat/lib/servlet-api.jar cc.ws.UserMgr ccadmin admin_testpw > tomcat/webapps/carmacloud/user.csv
+# create the admin user; you will be prompted for its password
+read -s -p "CARMA Cloud admin password: " PW && echo && printf '%s\n' "$PW" | java -cp tomcat/webapps/carmacloud/ROOT/WEB-INF/classes/:tomcat/lib/servlet-api.jar cc.ws.UserMgr ccadmin > tomcat/webapps/carmacloud/user.csv && unset PW
 rm -rf carma-cloud
 
 # configure network and set privileges
@@ -118,11 +136,11 @@ sudo mv tomcat /opt/
 # start tomcat using /opt/tomcat/start_cc.sh
 # stop tomcat using /opt/tomcat/end_cc.sh
 ```
-These commands will download the CARMAcloud source code from github, necessary dependencies, and the tomcat webserver. Changes to the tomcat version might be necessary if version 9.0.34 is no longer available on the Apache mirror. You can also download tomcat directly from the tomcat website. Tomcat cannot bind the port 80 when ran as the tomcat user, so iptables is used to redirect port 80 to 8080. Next the java code will be compiled and the .class files will be placed in the correct directory. Tomcat's server.xml file will have the carmacloud host entry inserted in the correct location. Carmacloud will be added to the /etc/hosts file. The java command that runs cc.ws.UserMgr will create the ccadmin user for the system. It is suggested to change to password to something more secure by replacing "admin_testpw" with the desired password in the command. Groups and users for tomcat and v2xhub will be created.
+These commands will download the CARMAcloud source code from github, necessary dependencies, and the tomcat webserver. Changes to the tomcat version might be necessary if version 9.0.34 is no longer available on the Apache mirror. You can also download tomcat directly from the tomcat website. Tomcat cannot bind the port 80 when ran as the tomcat user, so iptables is used to redirect port 80 to 8080. Next the java code will be compiled and the .class files will be placed in the correct directory. Tomcat's server.xml file will have the carmacloud host entry inserted in the correct location. Carmacloud will be added to the /etc/hosts file. The java command that runs cc.ws.UserMgr will create the ccadmin user for the system with the password you enter at the prompt. There is no default password. Groups and users for tomcat and v2xhub will be created.
 ## Configuration
-The Tomcat webserver must be configured to run on the deployment server. Click [here](https://tomcat.apache.org/tomcat-9.0-doc/index.html) to find the documentation for Tomcat. There are many configuration items to considered but two that must be addressed for any deployment of the system are adding the domain name and SSL Certificate to the server.xml file. Proper security measures dealing with file permissions should be taken as well. According to Tomcat's [documentation](https://tomcat.apache.org/tomcat-9.0-doc/security-howto.html#System_Properties) a tomcat user and group should be created in the operating system. The standard configuration for file permissions is to have all Tomcat files owned by root with group tomcat. Owner should have read/write permissions, group should have read permission, and world has no permissions. The exceptions are the logs, temp and work directory that are owned by the tomcat user rather than root. Additional users can be added to CARMAcloud by running the following command and replacing <username> and <password> with the desired user name and password respectively (in the Docker image, use `/opt/jdk/bin/java` instead of `java`):
+The Tomcat webserver must be configured to run on the deployment server. Click [here](https://tomcat.apache.org/tomcat-9.0-doc/index.html) to find the documentation for Tomcat. There are many configuration items to considered but two that must be addressed for any deployment of the system are adding the domain name and SSL Certificate to the server.xml file. Proper security measures dealing with file permissions should be taken as well. According to Tomcat's [documentation](https://tomcat.apache.org/tomcat-9.0-doc/security-howto.html#System_Properties) a tomcat user and group should be created in the operating system. The standard configuration for file permissions is to have all Tomcat files owned by root with group tomcat. Owner should have read/write permissions, group should have read permission, and world has no permissions. The exceptions are the logs, temp and work directory that are owned by the tomcat user rather than root. Additional users can be added to CARMAcloud by running the following command, replacing <username> with the desired user name and entering the password at the prompt (in the Docker image, use `/opt/jdk/bin/java` instead of `java`). Users added this way are kept when the container restarts. `user.csv` is not on a volume, so they are lost if the container is removed and created again (for example with `docker compose down`):
 ```
-java -cp /opt/tomcat/webapps/carmacloud/ROOT/WEB-INF/classes/:/opt/tomcat/lib/servlet-api.jar cc.ws.UserMgr <username> <password> >> /opt/tomcat/webapps/carmacloud/user.csv
+read -s -p "Password: " PW && echo && printf '%s\n' "$PW" | java -cp /opt/tomcat/webapps/carmacloud/ROOT/WEB-INF/classes/:/opt/tomcat/lib/servlet-api.jar cc.ws.UserMgr <username> >> /opt/tomcat/webapps/carmacloud/user.csv && unset PW
 ```
 Additionally, you will need to generate an [access token](https://account.mapbox.com/access-tokens/) from Mapbox, and replace the text \<your access token goes here\> with your access token in the /opt/tomcat/webapps/carmacloud/ROOT/script/map.js file. The domain names in /opt/tomcat/webapps/ROOT/mapbox/sourcelayers.json and /opt/tomcat/webapps/ROOT/mapbox/validatexodr_sourcelayers.json files must be updated to match the domain name the Mapbox access token is associated with. File paths may need to be updated in web.xml for the servlets which describe where to find and save data files for CARMACloud. XODR files to be processed must be placed into the /opt/tomcat/work/carmacloud/xodr folder before starting the system. To easily navigate around XODR generated traffic control sets, add shortcut center coordinates to the /opt/tomcat/webapps/carmacloud/ROOT/mapbox/jumpto.json object in the format \"label\": [lon, lat]. Once everything is configured for the deployment, convenience scripts have been included to start and stop Tomcat which can be ran with the following commands:
 ```

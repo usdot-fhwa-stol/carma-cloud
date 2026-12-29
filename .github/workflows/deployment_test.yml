@@ -50,10 +50,64 @@ jobs:
                 chown -R tomcat:tomcat /opt/tomcat/logs
                 chown -R tomcat:tomcat /opt/tomcat/temp
                 chown -R tomcat:tomcat /opt/tomcat/work
+          - name: Create admin user
+            run: |
+                # A new random password for each run, so CI needs no stored secret
+                CI_ADMIN_PASSWORD="ci$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+                echo "::add-mask::${CI_ADMIN_PASSWORD}"
+                echo "CI_ADMIN_PASSWORD=${CI_ADMIN_PASSWORD}" >> "$GITHUB_ENV"
+                # Without a password file the admin must not be created
+                if /home/carma-cloud/scripts/create_admin.sh; then
+                  echo "create_admin.sh must refuse to run without a password file"; exit 1
+                fi
+                # A password passed directly in the environment must be refused
+                if CC_ADMIN_PASSWORD="${CI_ADMIN_PASSWORD}" /home/carma-cloud/scripts/create_admin.sh; then
+                  echo "create_admin.sh must refuse CC_ADMIN_PASSWORD"; exit 1
+                fi
+                # A password that breaks the rules is refused, by create_admin.sh
+                # and by UserMgr for any other user
+                (umask 077; printf '%s\n' "short" > /tmp/cc_admin_password)
+                if CC_ADMIN_PASSWORD_FILE=/tmp/cc_admin_password /home/carma-cloud/scripts/create_admin.sh; then
+                  echo "create_admin.sh must refuse a password shorter than 12 characters"; exit 1
+                fi
+                USER_MGR=(/opt/jdk/bin/java -cp /opt/tomcat/webapps/carmacloud/ROOT/WEB-INF/classes/:/opt/tomcat/lib/servlet-api.jar cc.ws.UserMgr)
+                if printf '%s\n' "operator1234" | "${USER_MGR[@]}" OPERATOR1234; then
+                  echo "UserMgr must refuse a password that is the username"; exit 1
+                fi
+                # The old default password, base64 encoded so it does not appear as plain text
+                if echo YWRtaW5fdGVzdHB3 | base64 -d | "${USER_MGR[@]}" operator; then
+                  echo "UserMgr must refuse the old default password"; exit 1
+                fi
+                (umask 077; printf '%s\n' "${CI_ADMIN_PASSWORD}" > /tmp/cc_admin_password)
+                CC_ADMIN_PASSWORD_FILE=/tmp/cc_admin_password /home/carma-cloud/scripts/create_admin.sh
+                rm -f /tmp/cc_admin_password
+                if [[ "$(stat -c %a /opt/tomcat/webapps/carmacloud/user.csv)" != "600" ]]; then
+                  echo "user.csv must be readable by its owner only"; exit 1
+                fi
           - name: Start Tomcat and verify deployment
             run: |
                 /opt/tomcat/bin/catalina.sh start
                 sleep 10
                 if [[ `grep "startup in" /opt/tomcat/logs/catalina.out | wc -l` -ne "1" ]]; then exit 1; fi
                 if [[ `wget -O - http://carmacloud:8080 | grep "CARMAcloud Login" | wc -l` -ne "1" ]]; then exit 2; fi
-                if [[ `wget -O - --post-data="uname=ccadmin&pword=admin_testpw" http://carmacloud:8080/api/auth/login | grep "token" | wc -l` -ne "1" ]]; then exit 3; fi
+                # Prints the login response. Fails if the request fails or the
+                # response is not the JSON object the login endpoint returns.
+                login() {
+                  local RESPONSE
+                  RESPONSE="$(wget -q -O - --post-data="uname=$1&pword=$2" http://carmacloud:8080/api/auth/login)" || { echo "Login request failed" >&2; return 1; }
+                  if [[ "${RESPONSE}" != "{"*"}"* ]]; then echo "Unexpected login response: ${RESPONSE}" >&2; return 1; fi
+                  printf '%s' "${RESPONSE}"
+                }
+                RESPONSE="$(login ccadmin "${CI_ADMIN_PASSWORD}")" || exit 3
+                if ! grep -q '"token"' <<< "${RESPONSE}"; then echo "Login with the configured password returned no token"; exit 3; fi
+                # Any other password is refused
+                WRONG_PASSWORD="wrong$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+                RESPONSE="$(login ccadmin "${WRONG_PASSWORD}")" || exit 4
+                if grep -q '"token"' <<< "${RESPONSE}"; then echo "Login with a wrong password returned a token"; exit 4; fi
+                # The old default login (cc_admin and its public password) is refused.
+                # The password is base64 encoded so it does not appear as plain text.
+                OLD_DEFAULT_PASSWORD="$(echo YWRtaW5fdGVzdHB3 | base64 -d)"
+                for USERNAME in cc_admin ccadmin; do
+                  RESPONSE="$(login "${USERNAME}" "${OLD_DEFAULT_PASSWORD}")" || exit 5
+                  if grep -q '"token"' <<< "${RESPONSE}"; then echo "The old default password logged in as ${USERNAME}"; exit 5; fi
+                done
