@@ -1,6 +1,5 @@
 package cc.ws;
 
-import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -9,8 +8,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Timer;
 import java.util.TimerTask;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 
 import javax.servlet.ServletConfig;
 import javax.servlet.ServletException;
@@ -27,7 +26,11 @@ import cc.rsu.BSMRequest;
 import cc.rsu.BSMRequestParser;
 import cc.rsu.RSUBoundingbox;
 import cc.rsu.RSUIdentificationTask;
+import cc.rsu.RSULocation;
+import cc.rsu.RSULocationParser;
 import cc.rsu.RSUService;
+import cc.rsu.V2xHubPorts;
+import cc.util.RequestUtil;
 
 /***
  * Registering RSU with carma-cloud and keep track of all connected RSUs.
@@ -42,9 +45,14 @@ public class RSUServlet extends HttpServlet {
 	private static final String RSULIST = "RSUList";
 	private static final String BSMREQLIST = "BSMReqList";
 	private static final String BSMTIMER = "bsmtimer";
+	private static final int MAX_BODY_BYTES = 65536;
+	// the default WebServicePort of the V2X Hub ERVCloudForwardingPlugin
+	private static final String DEFAULT_V2XHUB_PORTS = "44444";
 	private int bsmReqDuration = 0;
 	private int bsmReqCheckPeriod = 0;
 	private double boundingBoxRadius = 0;
+	private V2xHubPorts allowedPorts;
+	private ThreadPoolExecutor bsmExecutor;
 
 	public void init(ServletConfig config) throws ServletException {
 		super.init(config);
@@ -54,6 +62,20 @@ public class RSUServlet extends HttpServlet {
 		LOGGER.info("bsm duration parameter (second):" + bsmReqDuration);
 		LOGGER.info("bsm check period parameter (second):" + bsmReqCheckPeriod);
 		LOGGER.info("RSU Boundingbox Radius:" + boundingBoxRadius);
+		try {
+			String portList = config.getInitParameter("v2xhubPorts");
+			allowedPorts = new V2xHubPorts(portList == null ? DEFAULT_V2XHUB_PORTS : portList);
+			bsmExecutor = RequestUtil.newBoundedPool("bsmreq",
+					RequestUtil.positiveInt(config.getInitParameter("bsmThreads"), 4),
+					RequestUtil.positiveInt(config.getInitParameter("bsmQueue"), 100));
+		} catch (IllegalArgumentException oEx) {
+			throw new ServletException(oEx);
+		}
+		if (allowedPorts.isEmpty()) {
+			LOGGER.warn("v2xhubPorts in web.xml is empty: every RSU registration will be refused");
+		} else {
+			LOGGER.info("Allowed V2X Hub ports: " + allowedPorts);
+		}
 
 		Timer timer = new Timer();
 		timer.scheduleAtFixedRate(new TimerTask() {
@@ -135,13 +157,14 @@ public class RSUServlet extends HttpServlet {
 		{
 			oRes.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
 		} else {
-			if (oReq.getParameter(V2XHUB_PORT) != null) {// Get RSU location list
+			int port = V2xHubPorts.parsePort(oReq.getParameter(V2XHUB_PORT));
+			if (port > 0) {// Get RSU location list
 				ArrayList<RSUBoundingbox> rsuList = (ArrayList<RSUBoundingbox>) getServletContext()
 						.getAttribute(RSULIST);
 				ArrayList<RSUBoundingbox> rsuListUpdate = new ArrayList<RSUBoundingbox>();
 				if (rsuList != null) {
 					for (RSUBoundingbox rsu : rsuList) {
-						if (rsu.getCenterLoc().v2xhub_port.equals(oReq.getParameter(V2XHUB_PORT))) {
+						if (rsu.getCenterLoc().v2xhub_port == port) {
 							continue;
 						}
 						rsuListUpdate.add(rsu);
@@ -172,6 +195,9 @@ public class RSUServlet extends HttpServlet {
 		Timer timer = (Timer) getServletContext().getAttribute(BSMTIMER);
 		if (timer != null) {
 			timer.cancel();
+		}
+		if (bsmExecutor != null) {
+			bsmExecutor.shutdownNow();
 		}
 		getServletContext().removeAttribute(BSMTIMER);
 		if (getServletContext().getAttribute(RSULIST) != null) {
@@ -215,18 +241,16 @@ public class RSUServlet extends HttpServlet {
 			LOGGER.error("No RSU is registered!");
 			return HttpServletResponse.SC_ACCEPTED;
 		}
-		StringBuilder sReq = new StringBuilder();
-		try (BufferedInputStream oIn = new BufferedInputStream(oReq.getInputStream())) {
-			int nByte = 0;
-			while ((nByte = oIn.read()) >= 0) {
-				sReq.append((char) nByte);
-			}
+		String sReq = RequestUtil.readBody(oReq, MAX_BODY_BYTES);
+		if (sReq == null) {
+			LOGGER.warn("BSM request is larger than " + MAX_BODY_BYTES + " bytes");
+			return HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE;
 		}
 
 		// Tracking list for BSM request
 		BSMRequestParser parser = new BSMRequestParser();
 		BSMRequest newBsmReq = parser
-				.parseRequest(new ByteArrayInputStream(sReq.toString().getBytes(StandardCharsets.UTF_8)));
+				.parseRequest(new ByteArrayInputStream(sReq.getBytes(StandardCharsets.UTF_8)));
 		newBsmReq.setLast_update_at(Instant.now());
 		LOGGER.info("Received: " + newBsmReq);
 		if (newBsmReq.getRoute().size() == 1) {
@@ -265,9 +289,12 @@ public class RSUServlet extends HttpServlet {
 		}
 		
 		// Processing new BSM request
-		ExecutorService singleExector = Executors.newSingleThreadExecutor();
-		singleExector.submit(new RSUIdentificationTask(newBsmReq, registeredRSUs));
-		singleExector.shutdown();
+		try {
+			bsmExecutor.submit(new RSUIdentificationTask(newBsmReq, registeredRSUs));
+		} catch (RejectedExecutionException oEx) {
+			LOGGER.warn("BSM request queue is full, rejecting BSM: " + newBsmReq.getId());
+			return HttpServletResponse.SC_SERVICE_UNAVAILABLE;
+		}
 
 		// Add newly processed BSM request to tracking list
 		updatedBsmReqsList.add(newBsmReq);
@@ -281,14 +308,21 @@ public class RSUServlet extends HttpServlet {
 	 * Request to register RSU with the server
 	 */
 	private int registerRSU(HttpServletRequest oReq, JSONObject oResponse) throws Exception {
-		StringBuilder sReq = new StringBuilder();
-		try (BufferedInputStream oIn = new BufferedInputStream(oReq.getInputStream())) {
-			int nByte = 0;
-			while ((nByte = oIn.read()) >= 0) {
-				sReq.append((char) nByte);
-			}
+		String sReq = RequestUtil.readBody(oReq, MAX_BODY_BYTES);
+		if (sReq == null) {
+			LOGGER.warn("RSU registration is larger than " + MAX_BODY_BYTES + " bytes");
+			return HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE;
 		}
 		LOGGER.debug(sReq);
+		RSULocation newRSULoc = new RSULocationParser()
+				.parseRequest(new ByteArrayInputStream(sReq.getBytes(StandardCharsets.UTF_8)));
+		// BSMs are forwarded to http://localhost:<v2xhubPort>/bsmforward, so only
+		// listed V2X Hub ports may be registered
+		if (newRSULoc != null && !allowedPorts.isAllowed(newRSULoc.v2xhub_port)) {
+			LOGGER.warn("Refused RSU registration: v2xhubPort is not a port listed in v2xhubPorts");
+			oResponse.put("error", "v2xhubPort is not an allowed V2X Hub port");
+			return HttpServletResponse.SC_BAD_REQUEST;
+		}
 		// Update RSU location list
 		ArrayList<RSUBoundingbox> existingRSUs = new ArrayList<RSUBoundingbox>();
 		try {
@@ -296,7 +330,7 @@ public class RSUServlet extends HttpServlet {
 		} catch (NullPointerException oEx) {
 			LOGGER.debug("No existing RSU");
 		}
-		ArrayList<RSUBoundingbox> updatedRSUs = RSUService.RegisteringRSU(sReq, existingRSUs, boundingBoxRadius);
+		ArrayList<RSUBoundingbox> updatedRSUs = RSUService.RegisteringRSU(newRSULoc, existingRSUs, boundingBoxRadius);
 		if (updatedRSUs != null) {
 			getServletContext().setAttribute(RSULIST, updatedRSUs);
 			LOGGER.debug(updatedRSUs);

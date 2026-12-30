@@ -64,7 +64,7 @@ public class BSMRequestParser extends DefaultHandler2 {
 			bsmReq.setRoute(route);
 			break;
 		case "v2xhubport":
-			bsmReq.v2xhub_port = m_sbuf.toString();
+			bsmReq.v2xhub_port = V2xHubPorts.parsePort(m_sbuf.toString()); // -1 if it is not a port number
 			break;
 		case "point":
 			route.add(loc);

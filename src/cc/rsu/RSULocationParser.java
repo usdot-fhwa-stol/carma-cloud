@@ -63,7 +63,7 @@ public class RSULocationParser extends DefaultHandler2 {
 				rsu_loc.longitude = (Long.parseLong(m_sbuf.toString()) / HUNDREDTH_MICRO_DEG_PER_DEG);
 				break;
 			case "v2xhubport":
-				rsu_loc.v2xhub_port = m_sbuf.toString();
+				rsu_loc.v2xhub_port = V2xHubPorts.parsePort(m_sbuf.toString()); // -1 if it is not a port number
 				break;
 			default:
 				break;

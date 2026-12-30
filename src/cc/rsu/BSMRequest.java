@@ -14,13 +14,13 @@ public class BSMRequest {
 	private ArrayList<Position> route;
 	private Instant last_update_at;
 	// Identify the v2xhub that this RSU is connected to
-	public String v2xhub_port;
+	public int v2xhub_port;
 
-	public String getV2xhub_port() {
+	public int getV2xhub_port() {
 		return v2xhub_port;
 	}
 
-	public void setV2xhub_port(String v2xhub_port) {
+	public void setV2xhub_port(int v2xhub_port) {
 		this.v2xhub_port = v2xhub_port;
 	}
 

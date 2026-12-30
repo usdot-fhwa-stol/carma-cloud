@@ -13,7 +13,7 @@ public class RSULocation {
 	public double latitude;
 	public double longitude;
 	// Identify the v2xhub that this RSU is connected to
-	public String v2xhub_port;
+	public int v2xhub_port;
 	//Timestamp to record RSU location update
 	public Instant last_update_at;
 
