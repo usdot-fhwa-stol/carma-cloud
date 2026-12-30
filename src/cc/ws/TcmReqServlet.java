@@ -11,9 +11,9 @@ import cc.ctrl.TcBounds;
 import cc.ctrl.TcmReqParser2;
 import cc.ctrl.TcmReq;
 import cc.ctrl.TcmReqParser;
-import cc.ctrl.TcrTiles;
 import cc.ctrl.TrafCtrlEnums;
 import cc.ctrl.proc.ProcCtrl;
+import cc.geosrv.Mercator;
 import cc.util.FileUtil;
 import cc.util.Geo;
 import cc.util.HttpPost;
@@ -54,7 +54,6 @@ public class TcmReqServlet extends HttpServlet
 	private static final int CONNECT_TIMEOUT_MS = 1000;
 
 	private ThreadPoolExecutor m_oExecutor;
-	private int m_nMaxTiles = 50000;
 	private int m_nSendTimeout = 10000;
 
 	private int m_nExplodeDistForXml = 0;
@@ -78,7 +77,6 @@ public class TcmReqServlet extends HttpServlet
 			int nThreads = RequestUtil.positiveInt(oConfig.getInitParameter("threads"), 8);
 			int nQueue = RequestUtil.positiveInt(oConfig.getInitParameter("queue"), 100);
 			m_oExecutor = RequestUtil.newBoundedPool("tcmreq", nThreads, nQueue);
-			m_nMaxTiles = RequestUtil.positiveInt(oConfig.getInitParameter("maxtiles"), m_nMaxTiles);
 			m_nSendTimeout = RequestUtil.positiveInt(oConfig.getInitParameter("sendtimeout"), m_nSendTimeout);
 		}
 		catch (IllegalArgumentException oEx)
@@ -163,12 +161,6 @@ public class TcmReqServlet extends HttpServlet
 				oReqParser = new TcmReqParser2();
 
 			TcmReq oTcmReq = oReqParser.parseRequest(new ByteArrayInputStream(sReq.getBytes(StandardCharsets.UTF_8)));
-			long lTiles = TcrTiles.count(oTcmReq, CtrlTiles.g_nZoom);
-			if (lTiles > m_nMaxTiles)
-			{
-				LOGGER.warn("Ignored TCR " + oTcmReq.m_sReqId + " from " + sHost + ": its bounds cover " + lTiles + " map tiles, more than maxtiles (" + m_nMaxTiles + ")");
-				return;
-			}
 
 			ArrayList<TrafCtrl> oResCtrls = new ArrayList();
 			ArrayList<TileIds> oTiles = new ArrayList(50);
@@ -179,9 +171,33 @@ public class TcmReqServlet extends HttpServlet
 			int nMsgTot = 0;
 			for (TcBounds oBounds : oTcmReq.m_oBounds)
 			{
-				double[] dTcMercBounds = new double[4];
+				double[] dTcMercBounds = new double[]{Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
 				double[] dCorners = new double[oBounds.m_nCorners.length];
-				int[] nTileIndices = TcrTiles.getTileIndices(oBounds, dTcMercBounds, dCorners, CtrlTiles.g_nZoom);
+				for (int nIndex = 0; nIndex < oBounds.m_nCorners.length;)
+				{
+					double dX = Mercator.lonToMeters(Geo.fromIntDeg(oBounds.m_nCorners[nIndex]));
+					dCorners[nIndex++] = dX;
+					double dY = Mercator.latToMeters(Geo.fromIntDeg(oBounds.m_nCorners[nIndex]));
+					dCorners[nIndex++] = dY;
+					if (dX < dTcMercBounds[0])
+						dTcMercBounds[0] = dX;
+					if (dY < dTcMercBounds[1])
+						dTcMercBounds[1] = dY;
+					if (dX > dTcMercBounds[2])
+						dTcMercBounds[2] = dX;
+					if (dY > dTcMercBounds[3])
+						dTcMercBounds[3] = dY;
+				}
+				Geo.untwist(dCorners);
+				Mercator oM = Mercator.getInstance();
+				int[] nTiles = new int[2];
+				int[] nTileIndices = new int[4];
+				oM.metersToTile(dTcMercBounds[0], dTcMercBounds[3], CtrlTiles.g_nZoom, nTiles); // determine the tiles the bounds intersect
+				nTileIndices[0] = nTiles[0];
+				nTileIndices[1] = nTiles[1];
+				oM.metersToTile(dTcMercBounds[2], dTcMercBounds[1], CtrlTiles.g_nZoom, nTiles);
+				nTileIndices[2] = nTiles[0];
+				nTileIndices[3] = nTiles[1];
 				for (int nTileX = nTileIndices[0]; nTileX <= nTileIndices[2]; nTileX++) // for each tile
 				{
 					for (int nTileY = nTileIndices[1]; nTileY <= nTileIndices[3]; nTileY++)
