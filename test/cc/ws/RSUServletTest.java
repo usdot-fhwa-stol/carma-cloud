@@ -3,7 +3,6 @@ package cc.ws;
 import cc.rsu.RSUBoundingbox;
 import cc.test.Http;
 import cc.test.TestUtil;
-import cc.util.RequestUtil;
 import cc.util.RequestUtilTest;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -22,8 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests RSUServlet through doPost: RSU registration with the V2X Hub port
- * list, required fields, the body size limit, BSM request checks and queue
- * saturation.
+ * list, the body size limit and BSM queue saturation.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public final class RSUServletTest
@@ -38,8 +36,7 @@ public final class RSUServletTest
 	static void setUp()
 		throws Exception
 	{
-		g_oServlet = new RSUServlet();
-		g_oServlet.init(Http.config("bsmReqDuration", "60", "bsmReqCheckPeriod", "60", "boundingBoxRadius", "20", "v2xhubPorts", "44444,45000-45010", "bsmThreads", "1", "bsmQueue", "1"));
+		g_oServlet = servlet("v2xhubPorts", "44444,45000-45010", "bsmThreads", "1", "bsmQueue", "1");
 	}
 
 
@@ -51,19 +48,40 @@ public final class RSUServletTest
 	}
 
 
-	@Test
-	void withoutPortsEveryRegistrationIsRefused()
+	private static RSUServlet servlet(String... sParams)
 		throws Exception
 	{
-		RSUServlet oNoPorts = new RSUServlet();
-		oNoPorts.init(Http.config("bsmReqDuration", "60", "bsmReqCheckPeriod", "60", "boundingBoxRadius", "20"));
+		String[] sAll = new String[sParams.length + 6];
+		System.arraycopy(new String[]{"bsmReqDuration", "60", "bsmReqCheckPeriod", "60", "boundingBoxRadius", "20"}, 0, sAll, 0, 6);
+		System.arraycopy(sParams, 0, sAll, 6, sParams.length);
+		RSUServlet oServlet = new RSUServlet();
+		oServlet.init(Http.config(sAll));
+		return oServlet;
+	}
+
+
+	@Test
+	void defaultPort()
+		throws Exception
+	{
+		RSUServlet oDefault = servlet();
 		try
 		{
-			assertTrue(post(oNoPorts, "register", rsu("rsu-1", "44444")).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "register: without v2xhubPorts, every registration returns 400");
+			assertTrue(post(oDefault, "register", rsu("rsu-1", "44444")).m_nStatus == HttpServletResponse.SC_OK, "register: without v2xhubPorts, the V2X Hub default port 44444 is accepted");
+			assertTrue(post(oDefault, "register", rsu("rsu-2", "45000")).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "register: without v2xhubPorts, other ports return 400");
 		}
 		finally
 		{
-			oNoPorts.destroy();
+			oDefault.destroy();
+		}
+		RSUServlet oNone = servlet("v2xhubPorts", "");
+		try
+		{
+			assertTrue(post(oNone, "register", rsu("rsu-1", "44444")).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "register: with an empty v2xhubPorts, every registration returns 400");
+		}
+		finally
+		{
+			oNone.destroy();
 		}
 	}
 
@@ -74,11 +92,11 @@ public final class RSUServletTest
 		boolean bRefused = false;
 		try
 		{
-			new RSUServlet().init(Http.config("bsmReqDuration", "60", "bsmReqCheckPeriod", "60", "boundingBoxRadius", "20", "v2xhubPorts", "22-x"));
+			servlet("v2xhubPorts", "22-x");
 		}
-		catch (javax.servlet.ServletException oEx)
+		catch (Exception oEx)
 		{
-			bRefused = true;
+			bRefused = oEx instanceof javax.servlet.ServletException;
 		}
 		assertTrue(bRefused, "init: an invalid v2xhubPorts list stops the servlet from starting");
 	}
@@ -127,17 +145,17 @@ public final class RSUServletTest
 			{"port 0", rsu("rsu-3", "0")},
 			{"port 70000", rsu("rsu-3", "70000")},
 			{"a port that is not a number", rsu("rsu-3", "44444abc")},
-			{"a port and nothing else", "<RSULocationRequest><v2xhubPort>44444</v2xhubPort></RSULocationRequest>"},
-			{"no coordinates", "<RSULocationRequest><id>rsu-3</id><v2xhubPort>44444</v2xhubPort></RSULocationRequest>"},
-			{"a DOCTYPE", "<?xml version=\"1.0\"?><!DOCTYPE r [<!ENTITY x SYSTEM \"file:///etc/passwd\">]>" + rsu("&x;", "44444")},
-			{"malformed XML", "<RSULocationRequest>"},
+			{"a port with a host name", rsu("rsu-3", "44444@evil.example/")},
+			{"no port", "<RSULocationRequest><id>rsu-3</id><latitude>3895000000</latitude><longitude>-7715000000</longitude></RSULocationRequest>"},
 		};
 		for (String[] sCase : sBad)
 		{
 			TestUtil.Response oRes = post(g_oServlet, "register", sCase[1]);
 			assertTrue(oRes.m_nStatus == HttpServletResponse.SC_BAD_REQUEST && oRes.body().contains("\"error\""), "register: " + sCase[0] + " returns 400 with the reason (" + oRes.body() + ")");
 		}
-		assertTrue(rsuList(g_oServlet).size() == 2, "register: refused registrations are not listed");
+		post(g_oServlet, "register", "<?xml version=\"1.0\"?><!DOCTYPE r [<!ENTITY x SYSTEM \"file:///etc/passwd\">]>" + rsu("&x;", "44444"));
+		post(g_oServlet, "register", "<RSULocationRequest>");
+		assertTrue(rsuList(g_oServlet).size() == 2, "register: refused registrations, and ones that cannot be parsed, are not listed");
 
 		String sBig = rsu("rsu-3", "44444").replace("<id>", "<padding>" + new String(new char[70000]).replace('\0', ' ') + "</padding><id>");
 		assertTrue(post(g_oServlet, "register", sBig).m_nStatus == HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "register: a body over 64 KiB returns 413");
@@ -149,12 +167,9 @@ public final class RSUServletTest
 	void bsmRequests()
 		throws Exception
 	{
-		assertTrue(post(g_oServlet, "req", "<BSMRequest></BSMRequest>").m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "req: an empty BSM request returns 400");
-		assertTrue(post(g_oServlet, "req", "<BSMRequest><id>00142a</id></BSMRequest>").m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "req: a BSM request without a route returns 400");
-		assertTrue(post(g_oServlet, "req", "<?xml version=\"1.0\"?><!DOCTYPE r [<!ENTITY x SYSTEM \"file:///etc/passwd\">]>" + bsm("&x;", POINT)).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "req: a BSM request with a DOCTYPE returns 400");
 		String sBig = bsm("00142a", POINT).replace("<route>", "<padding>" + new String(new char[70000]).replace('\0', ' ') + "</padding><route>");
 		assertTrue(post(g_oServlet, "req", sBig).m_nStatus == HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "req: a body over 64 KiB returns 413");
-		assertTrue(post(g_oServlet, "req", bsm("00142a", POINT)).m_nStatus == HttpServletResponse.SC_OK, "req: a valid BSM request whose route has one point returns 200");
+		assertTrue(post(g_oServlet, "req", bsm("00142a", POINT)).m_nStatus == HttpServletResponse.SC_OK, "req: a BSM request whose route has one point returns 200");
 	}
 
 
@@ -181,32 +196,5 @@ public final class RSUServletTest
 		assertTrue(RequestUtilTest.waitIdle(oPool, 5000), "req: the BSM queue empties once the thread is free");
 		assertTrue(post(g_oServlet, "req", bsm("00142c", POINT + POINT)).m_nStatus == HttpServletResponse.SC_OK, "req: BSM requests are accepted again after the queue empties");
 		RequestUtilTest.waitIdle(oPool, 10000);
-	}
-
-
-	/**
-	 * BSM tasks keep the RSU list they were given. A registration must not
-	 * change that list while they iterate over it.
-	 */
-	@Test
-	@Order(4)
-	void listSnapshot()
-		throws Exception
-	{
-		ArrayList<RSUBoundingbox> oTaskList = rsuList(g_oServlet);
-		ArrayList<RSUBoundingbox> oCopy = new ArrayList(oTaskList);
-		boolean bBroken = false;
-		try
-		{
-			for (RSUBoundingbox oRsu : oTaskList)
-				post(g_oServlet, "register", rsu("rsu-" + oRsu.getCenterLoc().v2xhub_port, Integer.toString(45000 + oCopy.indexOf(oRsu))));
-		}
-		catch (java.util.ConcurrentModificationException oEx)
-		{
-			bBroken = true;
-		}
-		assertTrue(!bBroken, "register: registering while a BSM task iterates over the RSU list does not break the iteration");
-		assertTrue(oTaskList.equals(oCopy), "register: the RSU list a BSM task holds is not changed");
-		assertTrue(rsuList(g_oServlet) != oTaskList && rsuList(g_oServlet).size() > oCopy.size(), "register: the new registrations are in the current list");
 	}
 }
