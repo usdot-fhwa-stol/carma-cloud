@@ -14,8 +14,6 @@ import org.xml.sax.SAXException;
 import org.xml.sax.XMLReader;
 
 /**
- * Parses version 0.1 traffic control requests, where the bounds element holds
- * the fields of one bounds. Uses the same field checks as TcmReqParser.
  *
  * @author aaron.cherney
  */
@@ -37,13 +35,17 @@ public class TcmReqParser2 extends TcmReqParser
 		{
 			case "TrafficControlRequest":
 			{
-				readRequestAttributes(iAtt);
+				String sVal;
+				m_nPort = (sVal = iAtt.getValue("port")) != null ? Integer.parseInt(sVal) : m_nPort;
+				m_bList = (sVal = iAtt.getValue("list")) != null ? Boolean.parseBoolean(sVal) : m_bList;
 				break;
 			}
 
 			case "bounds":
 			{
-				startBounds();
+				m_oBounds = new TcBounds();
+				m_nXCount = 0;
+				m_nYCount = 0;
 				m_oReq.m_oBounds = new ArrayList();
 				break;
 			}
@@ -57,14 +59,69 @@ public class TcmReqParser2 extends TcmReqParser
  	public void endElement(String sUri, String sLocalName, String sQname)
 	   throws SAXException
 	{
-		if (sQname.equals("bounds"))
-			endBounds();
-		else
-			endValue(sQname);
+		switch (sQname)
+		{
+			case "reqid":
+			{
+				m_oReq.m_sReqId = m_sBuf.toString();
+				break;
+			}
+			
+			case "reqseq":
+			{
+				m_oReq.m_nReqSeq = Integer.parseInt(m_sBuf.toString());
+				break;
+			}
+			
+			case "scale":
+			{
+				m_oReq.m_nScale = Integer.parseInt(m_sBuf.toString());
+				break;
+			}
+			
+			case "deltax":
+			{
+				m_nXs[m_nXCount++] = Integer.parseInt(m_sBuf.toString());
+				break;
+			}
+			
+			case "deltay":
+			{
+				m_nYs[m_nYCount++] = Integer.parseInt(m_sBuf.toString());
+				break;
+			}
+			
+			case "reflat":
+			{
+				m_oBounds.m_nCorners[1] = Integer.parseInt(m_sBuf.toString());
+				break;
+			}
+			
+			case "reflon":
+			{
+				m_oBounds.m_nCorners[0] = Integer.parseInt(m_sBuf.toString());
+				break;
+			}
+			
+			case "oldest":
+			{
+				m_oBounds.m_lOldest = Long.parseLong(m_sBuf.toString()) * 60 * 1000; // convert epoch minutes to epoch milliseconds
+				break;
+			}
+			
+			case "bounds":
+			{
+				m_oBounds.setCorners(m_nXs, m_nYs, m_oReq.m_nScale);
+				m_oReq.m_oBounds.add(m_oBounds);
+				break;
+			}
+				
+			default:
+				break;
+		}
 	}
 
 	
-	@Override
 	public TcmReq parseRequest(InputStream oIn)
 	   throws Exception
 	{

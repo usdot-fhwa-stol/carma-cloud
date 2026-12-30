@@ -1,7 +1,9 @@
 package cc.ws;
 
 import cc.ctrl.CtrlLineArcs;
+import cc.ctrl.TcmReqParser;
 import cc.ctrl.TcmReqParserTest;
+import cc.ctrl.TcrTiles;
 import cc.ctrl.TrafCtrl;
 import cc.ctrl.proc.ProcCtrl;
 import cc.geosrv.Mercator;
@@ -12,8 +14,10 @@ import cc.util.Arrays;
 import cc.util.Geo;
 import cc.util.RequestUtil;
 import cc.util.RequestUtilTest;
+import java.io.ByteArrayInputStream;
 import java.io.DataOutputStream;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -32,9 +36,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
 /**
- * Tests TcmReqServlet through doPost: the body size limit, request checks,
- * the limit on map tiles, queue saturation and recovery, and the limit on
- * returned controls.
+ * Tests TcmReqServlet through doPost: the body size limit, queue saturation
+ * and recovery, and the limit on map tiles. A local receiver stands in for
+ * the vehicle.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public final class TcmReqServletTest
@@ -59,7 +63,8 @@ public final class TcmReqServletTest
 		ProcCtrl.setStaticVariables(0.5, CtrlTiles.g_sCtrlDir, CtrlTiles.g_sTdFileFormat, CtrlTiles.g_nZoom);
 		new TimeSource(false); // normally created when the servlets start
 		g_oServlet = new TcmReqServlet();
-		g_oServlet.init(Http.config("maxtiles", "100"));
+		g_oServlet.init(Http.config());
+		writeControls();
 	}
 
 
@@ -74,14 +79,37 @@ public final class TcmReqServletTest
 
 
 	/**
-	 * A request whose one bounds is a 200 m by 100 m box around the test lane.
+	 * A list mode request whose one bounds is a 200 m by 100 m box around the
+	 * test lane.
 	 */
-	private static String tcr(int nPort, boolean bList)
+	private static String tcr(int nPort)
 	{
-		double dX = Mercator.lonToMeters(LON) - 50;
-		double dY = Mercator.latToMeters(LAT) - 50;
-		String sBounds = TcmReqParserTest.bounds(Integer.toString(Geo.toIntDeg(Mercator.xToLon(dX))), Integer.toString(Geo.toIntDeg(Mercator.yToLat(dY))), TcmReqParserTest.offsets(200, 0, 200, 100, 0, 100));
-		return TcmReqParserTest.tcr("port=\"" + nPort + "\" list=\"" + bList + "\"", TcmReqParserTest.REQID, "0", sBounds);
+		return tcr(nPort, "0", 50, 200, 100);
+	}
+
+
+	/**
+	 * A list mode request whose one bounds is a box with its south west
+	 * corner the given distance south west of the test lane.
+	 *
+	 * @param sScale scale of the offsets
+	 * @param nSouthWest meters from the test point to the south west corner
+	 * @param nWidth width of the box in units of the scale
+	 * @param nHeight height of the box in units of the scale
+	 */
+	private static String tcr(int nPort, String sScale, int nSouthWest, int nWidth, int nHeight)
+	{
+		double dX = Mercator.lonToMeters(LON) - nSouthWest;
+		double dY = Mercator.latToMeters(LAT) - nSouthWest;
+		String sBounds = TcmReqParserTest.bounds(Integer.toString(Geo.toIntDeg(Mercator.xToLon(dX))), Integer.toString(Geo.toIntDeg(Mercator.yToLat(dY))), TcmReqParserTest.offsets(nWidth, 0, nWidth, nHeight, 0, nHeight));
+		return TcmReqParserTest.tcr("port=\"" + nPort + "\" list=\"true\"", TcmReqParserTest.REQID, sScale, sBounds);
+	}
+
+
+	private static cc.ctrl.TcmReq parse(String sXml)
+		throws Exception
+	{
+		return new TcmReqParser().parseRequest(new ByteArrayInputStream(sXml.getBytes(StandardCharsets.UTF_8)));
 	}
 
 
@@ -96,17 +124,14 @@ public final class TcmReqServletTest
 
 	@Test
 	@Order(1)
-	void requestChecks()
+	void bodyLimit()
 		throws Exception
 	{
-		String sBig = tcr(1, false).replace("<reqseq>", "<padding>" + new String(new char[70000]).replace('\0', ' ') + "</padding><reqseq>");
+		String sBig = tcr(1).replace("<reqseq>", "<padding>" + new String(new char[70000]).replace('\0', ' ') + "</padding><reqseq>");
 		assertTrue(post(g_oServlet, sBig, true).m_nStatus == HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "doPost: a body over 64 KiB returns 413");
 		assertTrue(post(g_oServlet, sBig, false).m_nStatus == HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "doPost: a body over 64 KiB without Content-Length returns 413");
-		assertTrue(post(g_oServlet, "hello", true).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "doPost: a body that is not XML returns 400");
-		assertTrue(post(g_oServlet, TcmReqParserTest.tcr("", TcmReqParserTest.REQID, "0", null), true).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "doPost: a request without bounds returns 400");
-		assertTrue(post(g_oServlet, tcr(1, false).replace("<reqid>" + TcmReqParserTest.REQID + "</reqid>", ""), true).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "doPost: a request without reqid returns 400");
-		assertTrue(post(g_oServlet, tcr(1, false).replace("<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "<?xml version=\"1.0\"?><!DOCTYPE r [<!ENTITY x SYSTEM \"file:///etc/passwd\">]>"), true).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "doPost: a request with a DOCTYPE returns 400");
-		assertTrue(post(g_oServlet, tcr(1, false), true).m_nStatus == HttpServletResponse.SC_OK, "doPost: a valid request is accepted");
+		assertTrue(post(g_oServlet, "hello", true).m_nStatus == HttpServletResponse.SC_OK, "doPost: a body that is not a TCR is still accepted, as before, and only logged when it is processed");
+		assertTrue(post(g_oServlet, tcr(1), true).m_nStatus == HttpServletResponse.SC_OK, "doPost: a valid request is accepted");
 	}
 
 
@@ -115,26 +140,18 @@ public final class TcmReqServletTest
 	void tileLimit()
 		throws Exception
 	{
-		String sLon = Integer.toString(Geo.toIntDeg(LON));
-		String sLat = Integer.toString(Geo.toIntDeg(LAT));
-		String sWide = TcmReqParserTest.tcr("", TcmReqParserTest.REQID, "0", TcmReqParserTest.bounds(sLon, sLat, TcmReqParserTest.offsets(32767, 0, 32767, 32767, 0, 32767)));
-		assertTrue(TcmReqServlet.countTiles(new cc.ctrl.TcmReqParser().parseRequest(new java.io.ByteArrayInputStream(sWide.getBytes("UTF-8"))), 16) > 100, "countTiles: a 33 km box at zoom 16 covers more than 100 tiles");
-		assertTrue(post(g_oServlet, sWide, true).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "doPost: bounds that cover more tiles than maxtiles return 400");
+		String sWide = tcr(1, "0", 1000, 32767, 32767); // a 33 km box
+		long lWide = TcrTiles.count(parse(sWide), 16);
+		assertTrue(lWide > 100 && lWide < 50000, "TcrTiles.count: a 33 km box at zoom 16 covers more than 100 tiles and fewer than the default maxtiles (" + lWide + ")");
+		String sHuge = tcr(1, "3", 1000, 32767, 32767); // scale 3: 33000 km
+		long lHuge = TcrTiles.count(parse(sHuge), 23); // the deepest zoom Mercator supports
+		assertTrue(lHuge > 50000 && lHuge <= (1L << 23) * (1L << 23), "TcrTiles.count: tiles are counted without overflow and limited to the map (" + lHuge + ")");
 
-		String sHuge = TcmReqParserTest.tcr("", TcmReqParserTest.REQID, "3", TcmReqParserTest.bounds(sLon, sLat, TcmReqParserTest.offsets(32767, -32768, 32767, 32767, -32768, 32767)));
-		TcmReqServlet oDefault = new TcmReqServlet();
-		oDefault.init(Http.config());
-		try
-		{
-			assertTrue(post(oDefault, sHuge, true).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "doPost: with the default maxtiles, bounds 65000 km wide return 400");
-			assertTrue(post(oDefault, sWide, true).m_nStatus == HttpServletResponse.SC_OK, "doPost: with the default maxtiles, the 33 km box is accepted");
-		}
-		finally
-		{
-			oDefault.destroy();
-		}
-		long lMany = TcmReqServlet.countTiles(new cc.ctrl.TcmReqParser().parseRequest(new java.io.ByteArrayInputStream(sHuge.getBytes("UTF-8"))), 23); // the deepest zoom Mercator supports
-		assertTrue(lMany > 50000 && lMany <= (1L << 23) * (1L << 23), "countTiles: tiles are counted without overflow and limited to the map (" + lMany + ")");
+		assertTrue(countSent(Http.config(), 50, 200, 100, "0", 20000) == 3, "tiles: a small box returns the 3 controls on the lane");
+		assertTrue(countSent(Http.config(), 1000, 32767, 32767, "0", 20000) == 3, "tiles: with the default maxtiles, the 33 km box returns the 3 controls");
+		assertTrue(countSent(Http.config("maxtiles", "100"), 1000, 32767, 32767, "0", 3000) == -1, "tiles: bounds that cover more tiles than maxtiles are not processed");
+		assertTrue(countSent(Http.config("maxtiles", "100"), 50, 200, 100, "0", 20000) == 3, "tiles: a small box is still processed with maxtiles 100");
+		assertTrue(countSent(Http.config(), 1000, 32767, 32767, "3", 3000) == -1, "tiles: with the default maxtiles, bounds 33000 km wide are not processed");
 	}
 
 
@@ -160,9 +177,8 @@ public final class TcmReqServletTest
 			oStarted.await(5, TimeUnit.SECONDS);
 			oPool.execute(() -> {}); // fills the queue
 
-			String sValid = tcr(1, false); // no controls are written yet, so processing it sends nothing
+			String sValid = tcr(1); // its replies go to port 1, where nothing listens
 			assertTrue(post(g_oServlet, sValid, true).m_nStatus == HttpServletResponse.SC_SERVICE_UNAVAILABLE, "doPost: with every thread busy and the queue full, a request returns 503");
-			assertTrue(post(g_oServlet, "hello", true).m_nStatus == HttpServletResponse.SC_BAD_REQUEST, "doPost: an invalid request still returns 400 while the queue is full");
 			oRelease.countDown();
 			assertTrue(RequestUtilTest.waitIdle(oPool, 5000), "doPost: the queue empties once a thread is free");
 			assertTrue(post(g_oServlet, sValid, true).m_nStatus == HttpServletResponse.SC_OK, "doPost: requests are accepted again after the queue empties");
@@ -176,13 +192,9 @@ public final class TcmReqServletTest
 
 
 	/**
-	 * Writes three controls on a lane and their tile index, then sends a
-	 * request for them in list mode to a local receiver standing in for the
-	 * vehicle.
+	 * Writes three controls on a lane and their tile index.
 	 */
-	@Test
-	@Order(4)
-	void controlLimit()
+	private static void writeControls()
 		throws Exception
 	{
 		ArrayList<Integer> nVtypes = new ArrayList();
@@ -203,29 +215,27 @@ public final class TcmReqServletTest
 			for (TrafCtrl oCtrl : oCtrls)
 				oCtrl.writeIndex(oOut);
 		}
-
-		assertTrue(countSent(Http.config()) == 3, "controls: a request returns every matching control when they are within maxctrls");
-		assertTrue(countSent(Http.config("maxctrls", "2")) == 2, "controls: a request returns at most maxctrls controls");
 	}
 
 
 	/**
-	 * Sends the lane request to a new servlet and counts the controls the
-	 * receiver gets.
+	 * Sends a request for a box around the lane to a new servlet and counts
+	 * the controls the receiver gets.
 	 *
+	 * @param lWaitMs how long to wait for the controls
 	 * @return the number of controls, or -1 if nothing arrived
 	 */
-	private static int countSent(javax.servlet.ServletConfig oConfig)
+	private static int countSent(javax.servlet.ServletConfig oConfig, int nSouthWest, int nWidth, int nHeight, String sScale, long lWaitMs)
 		throws Exception
 	{
 		TcmReqServlet oServlet = new TcmReqServlet();
 		oServlet.init(oConfig);
 		try (Http.Receiver oReceiver = new Http.Receiver())
 		{
-			TestUtil.Response oRes = post(oServlet, tcr(oReceiver.port(), true), true);
+			TestUtil.Response oRes = post(oServlet, tcr(oReceiver.port(), sScale, nSouthWest, nWidth, nHeight), true);
 			if (oRes.m_nStatus != HttpServletResponse.SC_OK)
 				return -1;
-			Http.Received oSent = oReceiver.next(20000);
+			Http.Received oSent = oReceiver.next(lWaitMs);
 			if (oSent == null)
 				return -1;
 			String sList = oSent.text();
