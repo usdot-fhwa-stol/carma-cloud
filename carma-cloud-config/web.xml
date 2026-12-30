@@ -186,12 +186,6 @@
         </init-param>
 
         <init-param>
-            <description>OPTIONAL: largest number of map tiles that the bounds of one TCR may cover. A TCR that covers more is not processed, and a warning is logged. Vehicles stay well below this: CARMA Platform sends one bounds with scale 0 or less, and one bounds at scale 0 covers at most about 46700 tiles at zoom 17. Default 50000</description>
-            <param-name>maxtiles</param-name>
-            <param-value>50000</param-value>
-        </init-param>
-
-        <init-param>
             <description>OPTIONAL: milliseconds that sending one TCM reply to the vehicle may take. When a send fails or takes longer, the rest of the replies for that TCR are not sent. Default 10000</description>
             <param-name>sendtimeout</param-name>
             <param-value>10000</param-value>

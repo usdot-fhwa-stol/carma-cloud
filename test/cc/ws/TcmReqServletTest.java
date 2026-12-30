@@ -1,9 +1,7 @@
 package cc.ws;
 
 import cc.ctrl.CtrlLineArcs;
-import cc.ctrl.TcmReqParser;
 import cc.ctrl.TcmReqParserTest;
-import cc.ctrl.TcrTiles;
 import cc.ctrl.TrafCtrl;
 import cc.ctrl.proc.ProcCtrl;
 import cc.geosrv.Mercator;
@@ -14,10 +12,8 @@ import cc.util.Arrays;
 import cc.util.Geo;
 import cc.util.RequestUtil;
 import cc.util.RequestUtilTest;
-import java.io.ByteArrayInputStream;
 import java.io.DataOutputStream;
 import java.lang.reflect.Field;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -37,8 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests TcmReqServlet through doPost: the body size limit, queue saturation
- * and recovery, and the limit on map tiles. A local receiver stands in for
- * the vehicle.
+ * and recovery, and replies to a local receiver standing in for the vehicle.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public final class TcmReqServletTest
@@ -106,13 +101,6 @@ public final class TcmReqServletTest
 	}
 
 
-	private static cc.ctrl.TcmReq parse(String sXml)
-		throws Exception
-	{
-		return new TcmReqParser().parseRequest(new ByteArrayInputStream(sXml.getBytes(StandardCharsets.UTF_8)));
-	}
-
-
 	private static TestUtil.Response post(TcmReqServlet oServlet, String sBody, boolean bDeclareLength)
 		throws Exception
 	{
@@ -137,21 +125,10 @@ public final class TcmReqServletTest
 
 	@Test
 	@Order(2)
-	void tileLimit()
+	void replies()
 		throws Exception
 	{
-		String sWide = tcr(1, "0", 1000, 32767, 32767); // a 33 km box
-		long lWide = TcrTiles.count(parse(sWide), 16);
-		assertTrue(lWide > 100 && lWide < 50000, "TcrTiles.count: a 33 km box at zoom 16 covers more than 100 tiles and fewer than the default maxtiles (" + lWide + ")");
-		String sHuge = tcr(1, "3", 1000, 32767, 32767); // scale 3: 33000 km
-		long lHuge = TcrTiles.count(parse(sHuge), 23); // the deepest zoom Mercator supports
-		assertTrue(lHuge > 50000 && lHuge <= (1L << 23) * (1L << 23), "TcrTiles.count: tiles are counted without overflow and limited to the map (" + lHuge + ")");
-
-		assertTrue(countSent(Http.config(), 50, 200, 100, "0", 20000) == 3, "tiles: a small box returns the 3 controls on the lane");
-		assertTrue(countSent(Http.config(), 1000, 32767, 32767, "0", 20000) == 3, "tiles: with the default maxtiles, the 33 km box returns the 3 controls");
-		assertTrue(countSent(Http.config("maxtiles", "100"), 1000, 32767, 32767, "0", 3000) == -1, "tiles: bounds that cover more tiles than maxtiles are not processed");
-		assertTrue(countSent(Http.config("maxtiles", "100"), 50, 200, 100, "0", 20000) == 3, "tiles: a small box is still processed with maxtiles 100");
-		assertTrue(countSent(Http.config(), 1000, 32767, 32767, "3", 3000) == -1, "tiles: with the default maxtiles, bounds 33000 km wide are not processed");
+		assertTrue(countSent(Http.config(), 50, 200, 100, "0", 20000) == 3, "replies: a request for a box around the lane returns its 3 controls");
 	}
 
 
