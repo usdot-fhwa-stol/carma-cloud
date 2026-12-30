@@ -26,6 +26,7 @@ CARMA Cloud deployment uses [Apache tomcat](https://www.google.com/url?sa=t&sour
 When deploying on the cloud, the following files need to be updated in order to make the service accessible on a remote client:
 1. server.xml: Tomcat's primary configuration file that defines the server structure, connectors etc.
 2. web.xml: Application Deployment Descriptor for CARMAcloud that configures various servlets for traffic management, user authentication, simulation control, and RSU (Roadside Unit) communication. The file defines servlet mappings, initialization parameters, and load order for the CARMA cloud platform components.
+   * Each TCM reply for a TCR (`/carmacloud/tcmreq`) must reach the vehicle within `sendtimeout` milliseconds. Set it in the TcmReq servlet section of web.xml.
 3. Additionally when hosting the file on a remote domain the urls included in the frontend map loader need to be updated to point to the server url.
 For example [http://carma-cloud:8080](https://github.com/usdot-fhwa-stol/carma-cloud/blob/934de0985abe27275dfc61792132e62b2484b368/web/mapbox/sourcelayers.json#L4) would need to be updated to https://www.carma-cloud.com
 

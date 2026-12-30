@@ -173,6 +173,24 @@
             <param-value>1500</param-value>
         </init-param>
 
+        <init-param>
+            <description>OPTIONAL: number of threads that process TCRs. Default 8</description>
+            <param-name>threads</param-name>
+            <param-value>8</param-value>
+        </init-param>
+
+        <init-param>
+            <description>OPTIONAL: number of TCRs that can wait for a thread. When full, requests get 503. Default 100</description>
+            <param-name>queue</param-name>
+            <param-value>100</param-value>
+        </init-param>
+
+        <init-param>
+            <description>OPTIONAL: milliseconds that sending one TCM reply to the vehicle may take. When a send fails or takes longer, the rest of the replies for that TCR are not sent. Default 10000</description>
+            <param-name>sendtimeout</param-name>
+            <param-value>10000</param-value>
+        </init-param>
+
         <load-on-startup>4</load-on-startup>
     </servlet>
 
