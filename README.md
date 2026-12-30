@@ -27,7 +27,7 @@ When deploying on the cloud, the following files need to be updated in order to 
 1. server.xml: Tomcat's primary configuration file that defines the server structure, connectors etc.
 2. web.xml: Application Deployment Descriptor for CARMAcloud that configures various servlets for traffic management, user authentication, simulation control, and RSU (Roadside Unit) communication. The file defines servlet mappings, initialization parameters, and load order for the CARMA cloud platform components.
    * RSU registration (`/carmacloud/rsu/register`) is refused until `v2xhubPorts` in the RSU servlet section of web.xml lists the ports of your V2X Hubs, for example `44444,45000-45010`. CARMA Cloud forwards BSMs to `http://localhost:<port>/bsmforward`, so list only real V2X Hub ports.
-   * TCRs (`/carmacloud/tcmreq`) whose bounds cover more than `maxtiles` map tiles get 400, and at most `maxctrls` traffic controls are sent back for one TCR. Each TCM reply must reach the vehicle within `sendtimeout` milliseconds. Set them in the TcmReq servlet section of web.xml.
+   * TCRs (`/carmacloud/tcmreq`) whose bounds cover more than `maxtiles` map tiles are not processed, and a warning is logged. Each TCM reply must reach the vehicle within `sendtimeout` milliseconds. Set them in the TcmReq servlet section of web.xml.
 3. Additionally when hosting the file on a remote domain the urls included in the frontend map loader need to be updated to point to the server url.
 For example [http://carma-cloud:8080](https://github.com/usdot-fhwa-stol/carma-cloud/blob/934de0985abe27275dfc61792132e62b2484b368/web/mapbox/sourcelayers.json#L4) would need to be updated to https://www.carma-cloud.com
 
